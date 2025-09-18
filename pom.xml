@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>top.mcnova</groupId>
+    <artifactId>NovaOnline</artifactId>
+    <version>1.2.8</version>
+    <packaging>jar</packaging>
+
+    <name>NovaOnline</name>
+
+    <properties>
+        <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <build>
+        <defaultGoal>clean package</defaultGoal>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <source>${java.version}</source>
+                    <target>${java.version}</target>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.3</version>
+                <configuration>
+                    <relocations>
+                        <relocation>
+                            <pattern>dev.triumphteam.gui</pattern>
+                            <shadedPattern>top.mcnova.novaOnline.gui</shadedPattern> <!-- Replace package here here -->
+                        </relocation>
+                        <relocation>
+                            <pattern>cc.carm.lib.configuration</pattern>
+                            <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>cc.carm.lib.mineconfiguration</pattern>
+                            <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>cc.carm.lib.yamlcommentupdater</pattern>
+                            <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern>
+                        </relocation>
+<!--                        <relocation>-->
+<!--                            <pattern>cc.carm.lib.easysql</pattern>-->
+<!--                            <shadedPattern>top.mcnova.shaded.easysql</shadedPattern>-->
+<!--                        </relocation>-->
+                        <!--                        <relocation>-->
+                        <!--                            <pattern>com</pattern>-->
+                        <!--                            <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern> &lt;!&ndash; Replace package here here &ndash;&gt;-->
+                        <!--                        </relocation>-->
+                        <!--                        <relocation>-->
+                        <!--                            <pattern>net</pattern>-->
+                        <!--                            <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern> &lt;!&ndash; Replace package here here &ndash;&gt;-->
+                        <!--                        </relocation>-->
+                        <!--                        <relocation>-->
+                        <!--                            <pattern>org</pattern>-->
+                        <!--                            <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern> &lt;!&ndash; Replace package here here &ndash;&gt;-->
+                        <!--                        </relocation>-->
+                    </relocations>
+                </configuration>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
+    </build>
+
+    <repositories>
+        <repository>
+            <!--采用我的私人依赖库，简单方便，但可能因为变故而无法使用-->
+            <id>carm-repo</id>
+            <name>Carm's Repo</name>
+            <url>https://repo.carm.cc/repository/maven-public/</url>
+        </repository>
+        <repository>
+            <id>papermc-repo</id>
+            <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+        <repository>
+            <id>sonatype</id>
+            <url>https://oss.sonatype.org/content/groups/public/</url>
+        </repository>
+        <repository>
+            <id>codemc-repo</id>
+            <url>https://repo.codemc.org/repository/maven-public/</url>
+        </repository>
+        <repository>
+            <!--采用github分支依赖库，稳定更新快-->
+            <id>MineSQL</id>
+            <name>GitHub Branch Repository</name>
+            <url>https://raw.gitmirror.com/CarmJos/MineSQL/repo/</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.papermc.paper</groupId>
+            <artifactId>paper-api</artifactId>
+            <version>1.21.8-R0.1-SNAPSHOT</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>cc.carm.lib</groupId>
+            <artifactId>mineconfiguration-bukkit</artifactId>
+            <version>3.1.3</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>cc.carm.plugin</groupId>
+            <artifactId>minesql-api</artifactId>
+            <version>1.4.2</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>dev.triumphteam</groupId>
+            <artifactId>triumph-gui</artifactId>
+            <version>3.1.11</version>
+        </dependency>
+        <dependency>
+            <groupId>io.javalin</groupId>
+            <artifactId>javalin</artifactId>
+            <version>6.7.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.19.0</version>
+        </dependency>
+        <dependency>
+            <groupId>fr.xephi</groupId>
+            <artifactId>authme</artifactId>
+            <version>5.6.1-SNAPSHOT</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+</project>
