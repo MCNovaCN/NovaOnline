@@ -46,6 +46,8 @@ public class PlayerJoinOrQuit implements Listener {
 
             // 缓存玩家总在线时长
             playerDataManager.refreshTotalPlayTimeCache(player);
+
+            playerDataManager.updatePlayerIp(player);
         });
 
         if (MainConfigFile.Enable_New_Year_Countdown.get()) {

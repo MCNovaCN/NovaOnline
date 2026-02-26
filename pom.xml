@@ -6,7 +6,7 @@
 
     <groupId>top.mcnova</groupId>
     <artifactId>NovaOnline</artifactId>
-    <version>1.4.9</version>
+    <version>1.5.1</version>
     <packaging>jar</packaging>
 
     <name>NovaOnline</name>

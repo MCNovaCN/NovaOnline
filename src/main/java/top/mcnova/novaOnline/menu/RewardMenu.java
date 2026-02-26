@@ -52,7 +52,11 @@ public class RewardMenu {
     }
 
     public void open(Player player) {
-        String hostName = getPlayerIP(player);
+        if (!playerDataManager.isPlayerIpCached(player)) {
+            Messages.TotalTimeNotCached.send(player);
+            return;
+        }
+        String hostName = playerDataManager.getCachedPlayerIp(player);
         if (hostName == null) {
             player.sendMessage(mm("<red>无法获取您的IP地址，请重新进入服务器"));
             return;

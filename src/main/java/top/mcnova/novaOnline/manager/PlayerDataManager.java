@@ -1,6 +1,7 @@
 package top.mcnova.novaOnline.manager;
 
 import cc.carm.lib.easysql.api.SQLQuery;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.menu.model.RewardItem;
@@ -8,6 +9,7 @@ import top.mcnova.novaOnline.storage.DataTables;
 import top.mcnova.novaOnline.storage.DatabaseManager;
 import top.mcnova.novaOnline.util.Logger;
 
+import java.net.InetSocketAddress;
 import java.sql.*;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -24,6 +26,8 @@ public class PlayerDataManager {
     private final DatabaseManager databaseManager;
 
     private final Map<UUID, Long> totalPlayTimeCache = new ConcurrentHashMap<>();
+
+    private final Map<UUID, String> playerIpCache = new ConcurrentHashMap<>();
 
     public PlayerDataManager(Main plugin) {
         this.plugin = plugin;
@@ -64,6 +68,36 @@ public class PlayerDataManager {
     // 清除缓存（玩家退出时调用）
     public void clearPlayTimeCache(UUID uuid) {
         totalPlayTimeCache.remove(uuid);
+    }
+
+    public void updatePlayerIp(Player player) {
+        Logger.debug("正在更新玩家 {} 的 IP 地址", player.getName());
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            String hostName = getPlayerIP(player);
+            playerIpCache.put(player.getUniqueId(), hostName);
+            Logger.debug("已缓存玩家 {} 的 IP 地址: {}", player.getName(), hostName);
+        });
+    }
+
+    private String getPlayerIP(Player player) {
+        try {
+            InetSocketAddress address = player.getAddress();
+            if (address == null) {
+                return null;
+            }
+            return address.getHostName();
+        } catch (Exception e) {
+            Logger.error("获取玩家IP地址失败: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    public boolean isPlayerIpCached(Player player) {
+        return playerIpCache.containsKey(player.getUniqueId());
+    }
+
+    public String getCachedPlayerIp(Player player) {
+        return playerIpCache.get(player.getUniqueId());
     }
 
     // 记录玩家登录
