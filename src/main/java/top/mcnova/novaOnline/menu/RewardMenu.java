@@ -4,6 +4,7 @@ import dev.triumphteam.gui.guis.Gui;
 import org.bukkit.entity.Player;
 import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
+import top.mcnova.novaOnline.menu.model.RewardItem;
 import top.mcnova.novaOnline.storage.Messages;
 import top.mcnova.novaOnline.storage.file.MainConfigFile;
 import top.mcnova.novaOnline.util.Logger;
@@ -62,7 +63,7 @@ public class RewardMenu {
         }
 
         plugin.getConfigManager().getRewardsFile().getRewardItemList().forEach(rewardItem -> {
-            CompletableFuture<Long> playTimeFuture = playerDataManager.getPlayTime(player.getUniqueId(), rewardItem.getType())
+            CompletableFuture<Long> playTimeFuture = playerDataManager.getPlayTime(player.getUniqueId(), rewardItem.getType() == RewardItem.Type.Once ? RewardItem.Type.Daily : rewardItem.getType())
                     .exceptionally(e -> {
                         Logger.error("获取玩家在线时间失败: " + e.getMessage(), e);
                         return 0L;

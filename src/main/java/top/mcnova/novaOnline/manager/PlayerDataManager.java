@@ -236,6 +236,7 @@ public class PlayerDataManager {
 
     public CompletableFuture<Long> getPlayTime(UUID uuid, RewardItem.Type range) {
         return switch (range) {
+            case Once -> null;
             case RewardItem.Type.Daily -> getDailyPlayTime(uuid);
             case RewardItem.Type.Weekly -> getWeeklyPlayTime(uuid);
             case RewardItem.Type.Monthly -> getMonthlyPlayTime(uuid);
@@ -245,6 +246,18 @@ public class PlayerDataManager {
 
     public CompletableFuture<Long> getPlayTime(UUID uuid, LocalDate date) {
         return getPlayTimeInRange(uuid, date.atStartOfDay(), date.plusDays(1).atStartOfDay());
+    }
+
+    public CompletableFuture<Long> getRewardTimes(String rewardId) {
+        String sql = "SELECT COUNT(*) AS count FROM " + DataTables.PlayerReward.getTableName() + " WHERE reward_id = ?";
+        return databaseManager.executeQuery(sql, rewardId)
+                .thenApply(rs -> {
+                    try {
+                        return rs.next() ? rs.getLong("count") : 0L;
+                    } catch (SQLException e) {
+                        throw new RuntimeException(e);
+                    }
+                });
     }
 
     public CompletableFuture<Map<UUID, Long>> getTopPlayTimes(int limit, TimeRange range) {
@@ -403,7 +416,7 @@ public class PlayerDataManager {
 
     /**
      * 检查玩家是否在线（根据quit_time是否为null判断）
-     * @param uuid 玩家UUID
+     * @param player 玩家对象
      * @return CompletableFuture<Boolean> true表示在线，false表示离线
      */
     public CompletableFuture<Boolean> isPlayerOnline(Player player) {

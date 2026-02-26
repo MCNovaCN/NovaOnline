@@ -37,14 +37,17 @@ public class PlayerCommand implements Listener {
         if (target == null) {
             return;
         }
-        if (!(commandLabel.equalsIgnoreCase("/tpa") || commandLabel.equalsIgnoreCase("/tpahere"))) {
+        if (!(commandLabel.equalsIgnoreCase("/tpa") ||
+                commandLabel.equalsIgnoreCase("/huskhomes:tpa") ||
+                commandLabel.equalsIgnoreCase("/tpahere") ||
+                commandLabel.equalsIgnoreCase("/huskhomes:tpahere"))) {
             return;
         }
         if (playerDataManager.isTotalPlayTimeCached(player) && playerDataManager.isTotalPlayTimeCached(target)) {
             long playerTotalTime = playerDataManager.getCachedTotalPlayTime(player);
             long targetTotalTime = playerDataManager.getCachedTotalPlayTime(target);
 
-            if (commandLabel.equalsIgnoreCase("/tpa")) {
+            if (commandLabel.equalsIgnoreCase("/tpa") || commandLabel.equalsIgnoreCase("/huskhomes:tpa")) {
                 if (playerTotalTime < MainConfigFile.Use_Tpa_After.getOrDefault() && targetTotalTime > MainConfigFile.Use_Tpa_After.getOrDefault()) {
                     Messages.NewPlayerCantTpaOldPlayer.send(player,
                             Placeholder.unparsed("target", target.getName()),
@@ -58,7 +61,7 @@ public class PlayerCommand implements Listener {
                             Placeholder.unparsed("need_time", playerDataManager.formatDuration(MainConfigFile.Use_Tpa_After.getOrDefault() - targetTotalTime)));
                     event.setCancelled(true);
                 }
-            } else if (commandLabel.equalsIgnoreCase("/tpahere")) {
+            } else if (commandLabel.equalsIgnoreCase("/tpahere") || commandLabel.equalsIgnoreCase("/huskhomes:tpahere")) {
                 if (playerTotalTime > MainConfigFile.Use_Tpa_After.getOrDefault() && targetTotalTime < MainConfigFile.Use_Tpa_After.getOrDefault()) {
                     Messages.OldPlayerCantTpaHereNewPlayer.send(player,
                             Placeholder.unparsed("target", target.getName()),

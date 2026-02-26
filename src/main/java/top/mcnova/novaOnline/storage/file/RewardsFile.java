@@ -16,8 +16,11 @@ import top.mcnova.novaOnline.util.ItemBuilder;
 import top.mcnova.novaOnline.util.Logger;
 import top.mcnova.novaOnline.util.ToastUtil;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 
 import static top.mcnova.novaOnline.util.Components.mm;
@@ -35,10 +38,11 @@ public class RewardsFile extends BaseYamlConfig {
         super.load();
         rewardItemList.clear();
 
-        RewardItem testRewardItem = new RewardItem("daily-10", 20, RewardItem.Type.Daily, 10 * 60,
+        RewardItem testRewardItem = new RewardItem("daily-10", 20, RewardItem.Type.Daily, 0, null, null, 10 * 60,
                 new ItemBuilder(Material.COPPER_INGOT).displayName(mm("<green><!i>在线10分钟奖励")).lore(mm("<aqua><!i>奖品：<gold>100 繁星碎片"), Component.empty(), mm("<green><!i>点击领取！")).unbreakable(true).addEnchantment(Enchantment.UNBREAKING, 1).hideFlags().build(),
                 new ItemBuilder(Material.COPPER_INGOT).displayName(mm("<green><!i>在线10分钟奖励")).lore(mm("<aqua><!i>奖品：<gold>100 繁星碎片"), Component.empty(), mm("<red><!i>未满足领取条件！")).build(),
                 new ItemBuilder(Material.COPPER_INGOT).displayName(mm("<green><!i>在线10分钟奖励")).lore(mm("<aqua><!i>奖品：<gold>100 繁星碎片"), Component.empty(), mm("<red><!i>你已经领取过该奖励了！")).build(),
+                null, null,
                 (p) -> {
                     p.give(new ItemBuilder(Material.DIAMOND).amount(3).build());
                     p.sendMessage(mm("<green>你获得了3个钻石"));
@@ -52,7 +56,7 @@ public class RewardsFile extends BaseYamlConfig {
                 (p) -> {
                     p.sendMessage(mm("<green>你已领取过该奖励了！"));
                     p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1, 1);
-                });
+                }, null, null);
 
 
 //        saveRewardItem(testRewardItem);
@@ -73,21 +77,46 @@ public class RewardsFile extends BaseYamlConfig {
     }
 
     private void loadRewardItem(String rewardId, ConfigurationSection section) {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+
+        Date startDate = null;
+        Date endDate = null;
+        String startDateText = section.getString("startDate");
+        String endDateText = section.getString("endDate");
+        if (startDateText != null || endDateText != null) {
+            try {
+                startDate = sdf.parse(startDateText);
+                endDate = sdf.parse(endDateText);
+            } catch (ParseException e) {
+                e.printStackTrace();
+            }
+        }
+
         rewardItemList.add(new RewardItem(
                 rewardId, section.getInt("slot"),
                 RewardItem.Type.fromString(section.getString("type")),
+                section.getInt("limit"),
+                startDate, endDate,
                 section.getLong("needTime"),
                 section.getItemStack("canRewardItem"),
                 section.getItemStack("cantRewardItem"),
                 section.getItemStack("alreadyRewardedItem"),
+                section.getItemStack("notStartedItem"),
+                section.getItemStack("endedItem"),
                 player -> section.getStringList("canRewardAction").forEach(action -> doAction(player, action)),
                 player -> section.getStringList("cantRewardAction").forEach(action -> doAction(player, action)),
-                player -> section.getStringList("alreadyRewardedAction").forEach(action -> doAction(player, action))
+                player -> section.getStringList("alreadyRewardedAction").forEach(action -> doAction(player, action)),
+                player -> section.getStringList("notStartedAction").forEach(action -> doAction(player, action)),
+                player -> section.getStringList("endedAction").forEach(action -> doAction(player, action))
         ));
     }
 
     private void doAction(Player player, String action) {
         if (action.isEmpty()) {
+            return;
+        }
+        if (action.equalsIgnoreCase("close")) {
+            player.closeInventory();
             return;
         }
         if (!action.contains(":")) {
