@@ -6,7 +6,7 @@
 
     <groupId>top.mcnova</groupId>
     <artifactId>NovaOnline</artifactId>
-    <version>1.5.1</version>
+    <version>1.6.3</version>
     <packaging>jar</packaging>
 
     <name>NovaOnline</name>
@@ -50,10 +50,10 @@
                             <pattern>cc.carm.lib.yamlcommentupdater</pattern>
                             <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern>
                         </relocation>
-<!--                        <relocation>-->
-<!--                            <pattern>cc.carm.lib.easysql</pattern>-->
-<!--                            <shadedPattern>top.mcnova.shaded.easysql</shadedPattern>-->
-<!--                        </relocation>-->
+                        <relocation>
+                            <pattern>cc.carm.lib.easysql</pattern>
+                            <shadedPattern>top.mcnova.novaOnline.lib.easysql</shadedPattern>
+                        </relocation>
                         <!--                        <relocation>-->
                         <!--                            <pattern>com</pattern>-->
                         <!--                            <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern> &lt;!&ndash; Replace package here here &ndash;&gt;-->
@@ -105,12 +105,6 @@
             <id>codemc-repo</id>
             <url>https://repo.codemc.org/repository/maven-public/</url>
         </repository>
-        <repository>
-            <!--采用github分支依赖库，稳定更新快-->
-            <id>MineSQL</id>
-            <name>GitHub Branch Repository</name>
-            <url>https://raw.gitmirror.com/CarmJos/MineSQL/repo/</url>
-        </repository>
     </repositories>
 
     <dependencies>
@@ -127,10 +121,16 @@
             <scope>compile</scope>
         </dependency>
         <dependency>
-            <groupId>cc.carm.plugin</groupId>
-            <artifactId>minesql-api</artifactId>
-            <version>1.4.2</version>
-            <scope>provided</scope>
+            <groupId>cc.carm.lib</groupId>
+            <artifactId>easysql-api</artifactId>
+            <version>0.4.7</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>cc.carm.lib</groupId>
+            <artifactId>easysql-beecp</artifactId>
+            <version>0.4.7</version>
+            <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>dev.triumphteam</groupId>

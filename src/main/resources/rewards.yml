@@ -1,2 +1,115 @@
+# ============================================
+#  NovaOnline 奖励配置文件
+# ============================================
 rewards:
+  # 示例奖励 - 在线10分钟奖励
+  daily-10min:
+    # slot: 在菜单中的槽位（0-53 对应 6x9 菜单）
+    slot: 19
 
+    # type: 奖励类型，决定冷却周期
+    #   once    - 一次性奖励（领取后永久不可再领）
+    #   daily   - 每日奖励
+    #   weekly  - 每周奖励
+    #   monthly - 每月奖励
+    #   yearly  - 每年奖励
+    type: daily
+
+    # need-online-time: 领取该奖励所需的在线时长
+    #   支持格式：10s / 5m / 2h / 1d 或纯数字秒
+    need-online-time: 10m
+
+    # start-date: 活动开始时间（可选，留空表示无限制）
+    #   格式必须为：yyyy-MM-dd HH:mm:ss
+    start-date: ""
+
+    # end-date: 活动结束时间（可选，留空表示无限制）
+    #   格式必须为：yyyy-MM-dd HH:mm:ss
+    end-date: ""
+
+    # icon: 图标配置 - 定义菜单中显示物品的外观
+    icon:
+      # material: 物品材质（必须是有效的 Bukkit Material 名称）
+      #   常用示例：DIAMOND / COPPER_INGOT / GOLD_INGOT / EMERALD / NETHER_STAR 等
+      material: COPPER_INGOT
+
+      # amount: 物品数量
+      amount: 1
+
+      # name: 物品显示名称（支持 MiniMessage 格式）
+      #   <green> = 绿色  <aqua> = 青色  <gold> = 金色  <red> = 红色
+      #   <!i> = 禁用斜体
+      name: "<green><!i>在线10分钟奖励"
+
+      # lore: 物品描述文字列表（支持 MiniMessage 格式）
+      #   {status} = 状态占位符，会被自动替换为对应状态的文字
+      #   保留空行 "" 可增加行间距
+      lore:
+        - "<aqua><!i>奖品：<gold>100 繁星碎片"
+        - ""
+        - "{status}"
+
+      # enchantments: 附魔效果列表
+      #   格式：附魔名称:等级
+      enchantments:
+        - "UNBREAKING:1"
+
+      # flags: 物品标签（可选，用逗号分隔）
+      #   常用值：HIDE_ENCHANTS, HIDE_UNBREAKABLE, HIDE_ATTRIBUTES 等
+      flags: "HIDE_ENCHANTS,HIDE_UNBREAKABLE"
+
+    # status-text: 各种状态下显示的文字（替换图标 lore 中的 {status} 占位符）
+    #   支持 MiniMessage 格式
+    status-text:
+      # can-claim: 玩家满足条件可以领取时显示
+      can-claim: "<green><!i>点击领取！"
+
+      # cannot-claim: 玩家不满足领取条件时显示
+      cannot-claim: "<red><!i>未满足领取条件！"
+
+      # already-claimed: 玩家已经领取过时显示
+      already-claimed: "<red><!i>你已经领取过该奖励了！"
+
+      # not-started: 活动尚未开始时显示
+      not-started: "<red><!i>活动尚未开始！"
+
+      # ended: 活动已结束时显示
+      ended: "<red><!i>活动已结束！"
+
+    # actions: 各状态下执行的动作列表
+    #   支持的动作类型：
+    #     give:<Material> <数量>       - 给予玩家物品   例：give:DIAMOND 3
+    #     command:<指令>             - 以玩家身份执行指令   例：command:fly
+    #     console:<指令>             - 以控制台身份执行指令   例：console:give %player% diamond 3
+    #     message:<消息>             - 发送消息给玩家   例：message:<green>领取成功！
+    #     broadcast:<消息>           - 全服广播   例：broadcast:<gold>%player% 领取了在线奖励！
+    #     sound:<音效> <音量> <音调>  - 播放音效   例：sound:entity.player.levelup 1 1
+    #     title:<主标题>:<副标题>:<淡入>:<持续>:<淡出>
+    #                                 - 显示标题   例：title:<gold>恭喜:<yellow>领取成功:10:40:10
+    #     actionbar:<消息>           - 显示操作栏文字   例：actionbar:<green>+100 繁星碎片
+    #     toast:<图标>:<标题>:<样式>  - 显示成就弹窗   例：toast:DIAMOND:&a奖励领取:CHALLENGE
+    #     close                     - 关闭当前菜单
+    #   %player% 会被替换为玩家名称
+    actions:
+      # on-claim: 成功领取时执行
+      on-claim:
+        - "give:DIAMOND 3"
+        - "message:<green>你获得了3个钻石"
+        - "sound:entity_player_levelup 1 1"
+        - "toast:diamond:&a在线10分钟:CHALLENGE"
+
+      # on-cannot-claim: 不满足条件时执行
+      on-cannot-claim:
+        - "message:<red>你还未满足领取该奖励的条件！"
+        - "sound:entity_villager_no 1 1"
+
+      # on-already-claimed: 已经领取过时执行
+      on-already-claimed:
+        - "message:<green>你已领取过该奖励了！"
+        - "sound:entity_villager_no 1 1"
+
+      # on-not-started: 活动未开始时执行（可选）
+      on-not-started: []
+
+      # on-ended: 活动已结束时执行（可选）
+      on-ended: []

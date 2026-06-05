@@ -4,10 +4,13 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.plugin.java.JavaPlugin;
 import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.menu.model.RewardItem;
@@ -19,9 +22,8 @@ import top.mcnova.novaOnline.util.ToastUtil;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
+import java.util.*;
+import java.util.function.Consumer;
 
 import static top.mcnova.novaOnline.util.Components.mm;
 
@@ -37,29 +39,6 @@ public class RewardsFile extends BaseYamlConfig {
     public void load() {
         super.load();
         rewardItemList.clear();
-
-        RewardItem testRewardItem = new RewardItem("daily-10", 20, RewardItem.Type.Daily, 0, null, null, 10 * 60,
-                new ItemBuilder(Material.COPPER_INGOT).displayName(mm("<green><!i>在线10分钟奖励")).lore(mm("<aqua><!i>奖品：<gold>100 繁星碎片"), Component.empty(), mm("<green><!i>点击领取！")).unbreakable(true).addEnchantment(Enchantment.UNBREAKING, 1).hideFlags().build(),
-                new ItemBuilder(Material.COPPER_INGOT).displayName(mm("<green><!i>在线10分钟奖励")).lore(mm("<aqua><!i>奖品：<gold>100 繁星碎片"), Component.empty(), mm("<red><!i>未满足领取条件！")).build(),
-                new ItemBuilder(Material.COPPER_INGOT).displayName(mm("<green><!i>在线10分钟奖励")).lore(mm("<aqua><!i>奖品：<gold>100 繁星碎片"), Component.empty(), mm("<red><!i>你已经领取过该奖励了！")).build(),
-                null, null,
-                (p) -> {
-                    p.give(new ItemBuilder(Material.DIAMOND).amount(3).build());
-                    p.sendMessage(mm("<green>你获得了3个钻石"));
-                    p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1, 1);
-                    Main.getToastUtil().showToast(p, Material.DIAMOND, "&a在线100分钟", ToastUtil.Style.CHALLENGE);
-                },
-                (p) -> {
-                    p.sendMessage(mm("<red>你还未满足领取改奖励的条件！"));
-                    p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1, 1);
-                },
-                (p) -> {
-                    p.sendMessage(mm("<green>你已领取过该奖励了！"));
-                    p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1, 1);
-                }, null, null);
-
-
-//        saveRewardItem(testRewardItem);
 
         ConfigurationSection rewardListSection = config.getConfigurationSection("rewards");
         if (rewardListSection == null) {
@@ -79,36 +58,148 @@ public class RewardsFile extends BaseYamlConfig {
     private void loadRewardItem(String rewardId, ConfigurationSection section) {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
+        // 解析日期
         Date startDate = null;
         Date endDate = null;
-        String startDateText = section.getString("startDate");
-        String endDateText = section.getString("endDate");
-        if (startDateText != null || endDateText != null) {
+        String startDateText = section.getString("start-date");
+        String endDateText = section.getString("end-date");
+        if (startDateText != null && !startDateText.isEmpty()) {
             try {
                 startDate = sdf.parse(startDateText);
+            } catch (ParseException e) {
+                Logger.error("奖励 {} 的开始日期格式错误: {}", rewardId, startDateText);
+            }
+        }
+        if (endDateText != null && !endDateText.isEmpty()) {
+            try {
                 endDate = sdf.parse(endDateText);
             } catch (ParseException e) {
-                e.printStackTrace();
+                Logger.error("奖励 {} 的结束日期格式错误: {}", rewardId, endDateText);
             }
         }
 
+        // 解析在线时间需求（支持 10m / 2h / 1d 等格式）
+        long needTime = parseTimeString(section.getString("need-online-time", "0"));
+
+        // 解析图标
+        ParsedIcon icon = parseIcon(section.getConfigurationSection("icon"));
+
+        // 解析状态文本
+        Map<String, String> statusTextMap = new LinkedHashMap<>();
+        ConfigurationSection statusSection = section.getConfigurationSection("status-text");
+        if (statusSection != null) {
+            for (String key : statusSection.getKeys(false)) {
+                statusTextMap.put(key, statusSection.getString(key, ""));
+            }
+        }
+
+        // 解析动作
+        Map<String, Consumer<Player>> actionMap = parseActions(section.getConfigurationSection("actions"));
+
         rewardItemList.add(new RewardItem(
-                rewardId, section.getInt("slot"),
+                rewardId,
+                section.getInt("slot"),
                 RewardItem.Type.fromString(section.getString("type")),
-                section.getInt("limit"),
                 startDate, endDate,
-                section.getLong("needTime"),
-                section.getItemStack("canRewardItem"),
-                section.getItemStack("cantRewardItem"),
-                section.getItemStack("alreadyRewardedItem"),
-                section.getItemStack("notStartedItem"),
-                section.getItemStack("endedItem"),
-                player -> section.getStringList("canRewardAction").forEach(action -> doAction(player, action)),
-                player -> section.getStringList("cantRewardAction").forEach(action -> doAction(player, action)),
-                player -> section.getStringList("alreadyRewardedAction").forEach(action -> doAction(player, action)),
-                player -> section.getStringList("notStartedAction").forEach(action -> doAction(player, action)),
-                player -> section.getStringList("endedAction").forEach(action -> doAction(player, action))
+                needTime,
+                icon.material, icon.amount, icon.name, icon.lore,
+                icon.enchantments, icon.flags,
+                statusTextMap, actionMap
         ));
+    }
+
+    /**
+     * 解析图标配置段
+     */
+    private ParsedIcon parseIcon(ConfigurationSection iconSection) {
+        ParsedIcon icon = new ParsedIcon();
+        if (iconSection == null) return icon;
+
+        String materialName = iconSection.getString("material", "STONE");
+        Material material = Material.matchMaterial(materialName);
+        icon.material = material != null ? material : Material.STONE;
+        icon.amount = iconSection.getInt("amount", 1);
+        icon.name = iconSection.getString("name", "");
+        icon.lore = iconSection.getStringList("lore");
+
+        // 解析附魔
+        List<String> enchantList = iconSection.getStringList("enchantments");
+        for (String enchStr : enchantList) {
+            if (enchStr == null || enchStr.isEmpty()) continue;
+            String[] parts = enchStr.split(":");
+            if (parts.length < 2) continue;
+            try {
+                NamespacedKey key = NamespacedKey.minecraft(parts[0].toLowerCase());
+                Enchantment ench = Registry.ENCHANTMENT.get(key);
+                int level = Integer.parseInt(parts[1]);
+                if (ench != null) {
+                    icon.enchantments.put(ench, level);
+                } else {
+                    Logger.warn("未知的附魔: {}", parts[0]);
+                }
+            } catch (NumberFormatException e) {
+                Logger.warn("附魔等级格式错误: {}", enchStr);
+            }
+        }
+
+        // 解析 ItemFlag
+        String flagsStr = iconSection.getString("flags", "");
+        if (!flagsStr.isEmpty()) {
+            for (String flagName : flagsStr.split(",")) {
+                try {
+                    icon.flags.add(ItemFlag.valueOf(flagName.trim().toUpperCase()));
+                } catch (IllegalArgumentException e) {
+                    Logger.warn("未知的 ItemFlag: {}", flagName.trim());
+                }
+            }
+        }
+
+        return icon;
+    }
+
+    /**
+     * 解析时间字符串，支持人类可读格式
+     * <ul>
+     *   <li>纯数字 → 秒</li>
+     *   <li>10s → 10 秒</li>
+     *   <li>5m → 5 分钟 (300 秒)</li>
+     *   <li>2h → 2 小时 (7200 秒)</li>
+     *   <li>1d → 1 天 (86400 秒)</li>
+     * </ul>
+     */
+    static long parseTimeString(String timeStr) {
+        if (timeStr == null || timeStr.isEmpty()) return 0;
+        try {
+            return Long.parseLong(timeStr);
+        } catch (NumberFormatException e) {
+            String numPart = timeStr.replaceAll("[^0-9]", "");
+            String unitPart = timeStr.replaceAll("[0-9]", "").toLowerCase().trim();
+            if (numPart.isEmpty()) return 0;
+            long num = Long.parseLong(numPart);
+            return switch (unitPart) {
+                case "s" -> num;
+                case "m" -> num * 60;
+                case "h" -> num * 3600;
+                case "d" -> num * 86400;
+                default -> num; // 无法识别的单位，按秒处理
+            };
+        }
+    }
+
+    /**
+     * 解析动作配置段
+     */
+    private Map<String, Consumer<Player>> parseActions(ConfigurationSection actionsSection) {
+        Map<String, Consumer<Player>> actionMap = new LinkedHashMap<>();
+        if (actionsSection == null) return actionMap;
+
+        for (String actionKey : actionsSection.getKeys(false)) {
+            List<String> actionList = actionsSection.getStringList(actionKey);
+            actionMap.put(actionKey, player ->
+                    actionList.forEach(action -> doAction(player, action))
+            );
+        }
+        return actionMap;
     }
 
     private void doAction(Player player, String action) {
@@ -148,7 +239,7 @@ public class RewardsFile extends BaseYamlConfig {
                 break;
             case "sound":
                 String[] ss = operation.split(" ");
-                String soundName = ss[0];
+                String soundName = convertSoundName(ss[0]);
                 float volume = Float.parseFloat(ss[1]);
                 float pitch = Float.parseFloat(ss[2]);
                 player.playSound(player.getLocation(), soundName, volume, pitch);
@@ -177,18 +268,32 @@ public class RewardsFile extends BaseYamlConfig {
         }
     }
 
+    /**
+     * 将旧版 Bukkit Sound 枚举名（如 ENTITY_PLAYER_LEVELUP）转换为 1.21+ 命名空间格式（如 entity.player.levelup）
+     * 如果已经是点分隔格式则原样返回
+     */
+    private static String convertSoundName(String name) {
+        // 已包含 . 的视为新格式，直接返回
+        if (name.contains(".")) {
+            return name;
+        }
+        // 旧格式：全大写+下划线 → 全小写+点分隔
+        return name.toLowerCase(java.util.Locale.ENGLISH).replace('_', '.');
+    }
+
     public List<RewardItem> getRewardItemList() {
         return rewardItemList;
     }
 
-    public void saveRewardItem(RewardItem rewardItem) {
-        config.set("rewards." + rewardItem.getRewardId() + ".slot", rewardItem.getSlot());
-        config.set("rewards." + rewardItem.getRewardId() + ".type", rewardItem.getType().toString());
-        config.set("rewards." + rewardItem.getRewardId() + ".needTime", rewardItem.getNeedTime());
-        config.set("rewards." + rewardItem.getRewardId() + ".canRewardItem", rewardItem.getCanRewardItem());
-        config.set("rewards." + rewardItem.getRewardId() + ".cantRewardItem", rewardItem.getCantRewardItem());
-        config.set("rewards." + rewardItem.getRewardId() + ".alreadyRewardedItem", rewardItem.getAlreadyRewardedItem());
-        save();
+    /**
+     * 图标解析结果
+     */
+    private static class ParsedIcon {
+        Material material = Material.STONE;
+        int amount = 1;
+        String name = "";
+        List<String> lore = new ArrayList<>();
+        Map<Enchantment, Integer> enchantments = new HashMap<>();
+        Set<ItemFlag> flags = new HashSet<>();
     }
-
 }

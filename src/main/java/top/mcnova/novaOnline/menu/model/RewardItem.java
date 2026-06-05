@@ -2,63 +2,82 @@ package top.mcnova.novaOnline.menu.model;
 
 import dev.triumphteam.gui.guis.Gui;
 import dev.triumphteam.gui.guis.GuiItem;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
+import top.mcnova.novaOnline.util.ItemBuilder;
 
 import java.sql.Date;
-import java.util.Calendar;
+import java.util.*;
 import java.util.function.Consumer;
+
+import static top.mcnova.novaOnline.util.Components.mm;
 
 public class RewardItem extends GuiItem {
     private PlayerDataManager playerDataManager;
     private final String rewardId;
     private final int slot;
     private final Type type;
-    private final int limit;
-    private long onlineTime = 0;
     private final long needTime;
-    private final ItemStack canRewardItem;
-    private final ItemStack cantRewardItem;
-    private final ItemStack alreadyRewardedItem;
-    private final ItemStack notStartedItem;
-    private final ItemStack endedItem;
     private final java.util.Date startDate;
     private final java.util.Date endDate;
     private Date lastReceiveReward = null;
     private boolean clicked = false;
     private Gui gui;
+    private long onlineTime = 0;
 
-    public RewardItem(String rewardId, int slot, Type type, int limit, java.util.Date startDate, java.util.Date endDate, long needTime, ItemStack canRewardItem, ItemStack cantRewardItem, ItemStack alreadyRewardedItem, ItemStack notStartedItem, ItemStack endedItem, Consumer<Player> canRewardAction, Consumer<Player> cantRewardAction, Consumer<Player> alreadyRewardedAction, Consumer<Player> notStartedAction, Consumer<Player> endedAction) {
-        super(canRewardItem);
+    // 图标构建数据
+    private final Material iconMaterial;
+    private final int iconAmount;
+    private final String iconName;
+    private final List<String> iconLore;
+    private final Map<Enchantment, Integer> iconEnchantments;
+    private final Set<ItemFlag> iconFlags;
+
+    // 状态文本映射
+    private final Map<String, String> statusTextMap;
+
+    // 动作映射
+    private final Map<String, Consumer<Player>> actionMap;
+
+    public RewardItem(String rewardId, int slot, Type type, java.util.Date startDate, java.util.Date endDate, long needTime,
+                      Material iconMaterial, int iconAmount, String iconName, List<String> iconLore,
+                      Map<Enchantment, Integer> iconEnchantments, Set<ItemFlag> iconFlags,
+                      Map<String, String> statusTextMap, Map<String, Consumer<Player>> actionMap) {
+        super(new ItemStack(Material.STONE));
         this.rewardId = rewardId;
         this.slot = slot;
         this.type = type;
-        this.limit = limit;
         this.startDate = startDate;
         this.endDate = endDate;
         this.needTime = needTime;
-        this.canRewardItem = canRewardItem;
-        this.cantRewardItem = cantRewardItem;
-        this.alreadyRewardedItem = alreadyRewardedItem;
-        this.notStartedItem = notStartedItem;
-        this.endedItem = endedItem;
+        this.iconMaterial = iconMaterial;
+        this.iconAmount = iconAmount;
+        this.iconName = iconName;
+        this.iconLore = iconLore;
+        this.iconEnchantments = iconEnchantments;
+        this.iconFlags = iconFlags;
+        this.statusTextMap = statusTextMap;
+        this.actionMap = actionMap;
 
         setAction(event -> {
             Player player = (Player) event.getWhoClicked();
             if (isAlreadyRewarded() || clicked) {
-                alreadyRewardedAction.accept(player);
+                actionMap.getOrDefault("on-already-claimed", p -> {}).accept(player);
             } else if (canReceiveReward()) {
                 clicked = true;
-                canRewardAction.accept(player);
+                actionMap.getOrDefault("on-claim", p -> {}).accept(player);
                 playerDataManager.setLastReceiveRewardTime(player, rewardId);
-                setItemStack(alreadyRewardedItem);
             } else if (!isStarted()) {
-                notStartedAction.accept(player);
+                actionMap.getOrDefault("on-not-started", p -> {}).accept(player);
             } else if (isEnded()) {
-                endedAction.accept(player);
+                actionMap.getOrDefault("on-ended", p -> {}).accept(player);
             } else {
-                cantRewardAction.accept(player);
+                actionMap.getOrDefault("on-cannot-claim", p -> {}).accept(player);
             }
             gui.update();
         });
@@ -76,7 +95,6 @@ public class RewardItem extends GuiItem {
         now.setTimeInMillis(System.currentTimeMillis());
 
         return switch (type) {
-            //判断是不是同一天，同一周，同一个月，同一年
             case Once -> false;
             case Daily -> lastClaim.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
                     lastClaim.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR);
@@ -108,23 +126,58 @@ public class RewardItem extends GuiItem {
         return (endDate != null && now.after(endDate));
     }
 
+    /**
+     * 根据状态构建对应的 ItemStack
+     */
+    private ItemStack buildItemForStatus(String statusKey) {
+        ItemBuilder builder = new ItemBuilder(iconMaterial, iconAmount);
+        builder.displayName(mm(iconName));
+
+        List<Component> loreComponents = new ArrayList<>();
+        for (String loreLine : iconLore) {
+            if (loreLine.equals("{status}")) {
+                String statusText = statusTextMap.get(statusKey);
+                if (statusText != null && !statusText.isEmpty()) {
+                    loreComponents.add(mm(statusText));
+                }
+            } else if (!loreLine.isEmpty()) {
+                loreComponents.add(mm(loreLine));
+            } else {
+                loreComponents.add(Component.empty());
+            }
+        }
+        builder.lore(loreComponents);
+
+        if (!iconEnchantments.isEmpty()) {
+            builder.enchantment(iconEnchantments);
+        }
+        if (!iconFlags.isEmpty()) {
+            builder.hideFlag(iconFlags.toArray(new ItemFlag[0]));
+        }
+
+        return builder.build();
+    }
+
     public void setItem(PlayerDataManager playerDataManager, Gui gui, long onlineTime, Date lastReceiveTime) {
         this.gui = gui;
         this.onlineTime = onlineTime;
         this.lastReceiveReward = lastReceiveTime;
         this.playerDataManager = playerDataManager;
         clicked = false;
+
+        ItemStack itemStack;
         if (isAlreadyRewarded()) {
-            setItemStack(alreadyRewardedItem);
+            itemStack = buildItemForStatus("already-claimed");
         } else if (canReceiveReward()) {
-            setItemStack(canRewardItem);
+            itemStack = buildItemForStatus("can-claim");
         } else if (!isStarted()) {
-            setItemStack(notStartedItem);
+            itemStack = buildItemForStatus("not-started");
         } else if (isEnded()) {
-            setItemStack(endedItem);
+            itemStack = buildItemForStatus("ended");
         } else {
-            setItemStack(cantRewardItem);
+            itemStack = buildItemForStatus("cannot-claim");
         }
+        setItemStack(itemStack);
         gui.setItem(slot, this);
     }
 
@@ -144,18 +197,6 @@ public class RewardItem extends GuiItem {
         return needTime;
     }
 
-    public ItemStack getCanRewardItem() {
-        return canRewardItem;
-    }
-
-    public ItemStack getCantRewardItem() {
-        return cantRewardItem;
-    }
-
-    public ItemStack getAlreadyRewardedItem() {
-        return alreadyRewardedItem;
-    }
-
     public enum Type {
         Once,
         Daily,
@@ -172,6 +213,4 @@ public class RewardItem extends GuiItem {
             return Once;
         }
     }
-
-
 }

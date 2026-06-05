@@ -4,7 +4,6 @@ main: top.mcnova.novaOnline.Main
 api-version: '1.21'
 prefix: NovaOnline
 authors: [ zjls ]
-depend: [ MineSQL ]
 #soft-depend: [ QuickShop-Hikari ]
 description: Nova服务器在线时长奖励
 website: www.mcnova.top

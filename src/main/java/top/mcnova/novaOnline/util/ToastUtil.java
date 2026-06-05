@@ -19,7 +19,8 @@ public class ToastUtil {
     }
 
     public void showToast(Player player, String icon, String message, Style style) {
-        new Toast(new NamespacedKey(plugin, UUID.randomUUID().toString()), icon, ChatColor.translateAlternateColorCodes('&', message), style).start(player);
+        // 1.21+ 要求资源路径全小写，自动转换兼容旧配置中的大写 Material 名
+        new Toast(new NamespacedKey(plugin, UUID.randomUUID().toString()), icon.toLowerCase(java.util.Locale.ENGLISH), ChatColor.translateAlternateColorCodes('&', message), style).start(player);
     }
 
     public void showToast(Player player, Material icon, String message, Style style) {

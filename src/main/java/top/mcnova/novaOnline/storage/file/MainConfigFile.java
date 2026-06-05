@@ -4,7 +4,6 @@ import cc.carm.lib.configuration.Configuration;
 import cc.carm.lib.configuration.annotation.HeaderComments;
 import cc.carm.lib.configuration.value.standard.ConfiguredList;
 import cc.carm.lib.configuration.value.standard.ConfiguredValue;
-import cc.carm.lib.configuration.value.text.ConfiguredText;
 
 @HeaderComments({"NovaOnline 主配置文件"})
 public class MainConfigFile implements Configuration {
@@ -12,8 +11,14 @@ public class MainConfigFile implements Configuration {
     public static final ConfiguredValue<Integer> Config_Version = ConfiguredValue.of(1);
     @HeaderComments({"调试模式，开启后将会输出更多调试信息"})
     public static final ConfiguredValue<Boolean> Debug_Mode = ConfiguredValue.of(true);
-    @HeaderComments({"数据源的名称，使用MineSQL作为依赖"})
-    public static final ConfiguredValue<String> Database_Name = ConfiguredValue.of("nova_online_database");
+    @HeaderComments({"数据库驱动，默认为MySQL"})
+    public static final ConfiguredValue<String> Database_Driver = ConfiguredValue.of("com.mysql.cj.jdbc.Driver");
+    @HeaderComments({"数据库连接地址"})
+    public static final ConfiguredValue<String> Database_URL = ConfiguredValue.of("jdbc:mysql://127.0.0.1:3306/minecraft");
+    @HeaderComments({"数据库用户名"})
+    public static final ConfiguredValue<String> Database_Username = ConfiguredValue.of("root");
+    @HeaderComments({"数据库密码"})
+    public static final ConfiguredValue<String> Database_Password = ConfiguredValue.of("password");
     @HeaderComments({"数据表前缀"})
     public static final ConfiguredValue<String> Table_Prefix = ConfiguredValue.of("nova_online_");
     @HeaderComments({"内置服务器的端口"})

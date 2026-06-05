@@ -1,13 +1,12 @@
 package top.mcnova.novaOnline.storage;
 
+import cc.carm.lib.easysql.EasySQL;
 import cc.carm.lib.easysql.api.SQLManager;
 import cc.carm.lib.easysql.api.SQLQuery;
-import cc.carm.plugin.minesql.MineSQL;
 import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.storage.file.MainConfigFile;
 
 import java.sql.ResultSet;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public class DatabaseManager {
@@ -16,14 +15,12 @@ public class DatabaseManager {
 
     public DatabaseManager(Main plugin) {
         this.plugin = plugin;
-//        Optional<? extends SQLManager> optionalSQLManager = MineSQL.getRegistry().getOptional(MainConfigFile.Database_Name.getOrDefault());
-//        if (optionalSQLManager.isEmpty()) {
-//            plugin.getComponentLogger().error(Messages.DatabaseConnectFailed.getMessage());
-//            plugin.setEnabled(false);
-//            return;
-//        }
-//        sqlManager = optionalSQLManager.get();
-        sqlManager = MineSQL.getRegistry().get(MainConfigFile.Database_Name.getOrDefault());
+        String driver = MainConfigFile.Database_Driver.getOrDefault();
+        String url = MainConfigFile.Database_URL.getOrDefault();
+        String username = MainConfigFile.Database_Username.getOrDefault();
+        String password = MainConfigFile.Database_Password.getOrDefault();
+
+        sqlManager = EasySQL.createManager(driver, url, username, password);
         if (sqlManager == null) {
             plugin.getComponentLogger().error(Messages.DatabaseConnectFailed.getMessage());
             return;

@@ -4,7 +4,7 @@
   <groupId>top.mcnova</groupId>
   <artifactId>NovaOnline</artifactId>
   <name>NovaOnline</name>
-  <version>1.4.9</version>
+  <version>1.6.3</version>
   <build>
     <defaultGoal>clean package</defaultGoal>
     <resources>
@@ -51,6 +51,10 @@
               <pattern>cc.carm.lib.yamlcommentupdater</pattern>
               <shadedPattern>top.mcnova.novaOnline.lib</shadedPattern>
             </relocation>
+            <relocation>
+              <pattern>cc.carm.lib.easysql</pattern>
+              <shadedPattern>top.mcnova.novaOnline.lib.easysql</shadedPattern>
+            </relocation>
           </relocations>
         </configuration>
       </plugin>
@@ -74,23 +78,12 @@
       <id>codemc-repo</id>
       <url>https://repo.codemc.org/repository/maven-public/</url>
     </repository>
-    <repository>
-      <id>MineSQL</id>
-      <name>GitHub Branch Repository</name>
-      <url>https://raw.gitmirror.com/CarmJos/MineSQL/repo/</url>
-    </repository>
   </repositories>
   <dependencies>
     <dependency>
       <groupId>io.papermc.paper</groupId>
       <artifactId>paper-api</artifactId>
       <version>1.21.8-R0.1-SNAPSHOT</version>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>cc.carm.plugin</groupId>
-      <artifactId>minesql-api</artifactId>
-      <version>1.4.2</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
