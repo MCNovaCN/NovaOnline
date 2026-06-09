@@ -17,6 +17,7 @@ import top.mcnova.novaOnline.manager.PlayerDataManager;
 import top.mcnova.novaOnline.menu.RewardMenu;
 import top.mcnova.novaOnline.storage.file.MainConfigFile;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
@@ -54,7 +55,11 @@ public class OnlineTimeTopCommand {
                                                             int year = IntegerArgumentType.getInteger(ctx, "year");
                                                             int month = IntegerArgumentType.getInteger(ctx, "month");
                                                             int day = IntegerArgumentType.getInteger(ctx, "day");
-                                                            showOnlineTimeTop(ctx, limit, LocalDate.of(year, month, day));
+                                                            try {
+                                                                showOnlineTimeTop(ctx, limit, LocalDate.of(year, month, day));
+                                                            } catch (DateTimeException e) {
+                                                                ctx.getSource().getSender().sendMessage("§c日期无效");
+                                                            }
                                                             return Command.SINGLE_SUCCESS;
                                                         })))))
                         .then(Commands.literal("weekly")
@@ -89,17 +94,17 @@ public class OnlineTimeTopCommand {
 
         // 异步查询
         playerDataManager.getTopPlayTimes(limit, range)
-                .thenAcceptAsync(uuidTimeMap -> {
+                .thenAccept(uuidTimeMap -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (uuidTimeMap.isEmpty()) {
                         sender.sendMessage("§c暂无数据");
                         return;
                     }
                     sender.sendMessage("§e===== 在线时间排行榜 §6(" + range.getName() + ") §e=====");
                     sendOnlineTimeTopMessage(sender, uuidTimeMap);
-                })
+                }))
                 .exceptionally(e -> {
                     plugin.getSLF4JLogger().error("获取排行榜失败", e);
-                    sender.sendMessage("§c获取排行榜数据失败");
+                    Bukkit.getScheduler().runTask(plugin, () -> sender.sendMessage("§c获取排行榜数据失败"));
                     return null;
                 });
     }
@@ -109,17 +114,17 @@ public class OnlineTimeTopCommand {
 
         // 异步查询
         playerDataManager.getTopPlayTimes(limit, date)
-                .thenAcceptAsync(uuidTimeMap -> {
+                .thenAccept(uuidTimeMap -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (uuidTimeMap.isEmpty()) {
                         sender.sendMessage("§c暂无数据");
                         return;
                     }
                     sender.sendMessage("§e===== 在线时间排行榜 §6(" + date + ") §e=====");
                     sendOnlineTimeTopMessage(sender, uuidTimeMap);
-                })
+                }))
                 .exceptionally(e -> {
                     plugin.getSLF4JLogger().error("获取排行榜失败", e);
-                    sender.sendMessage("§c获取排行榜数据失败");
+                    Bukkit.getScheduler().runTask(plugin, () -> sender.sendMessage("§c获取排行榜数据失败"));
                     return null;
                 });
     }

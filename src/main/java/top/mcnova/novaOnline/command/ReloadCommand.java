@@ -23,6 +23,7 @@ public class ReloadCommand {
                 .requires(ctx -> ctx.getSender().hasPermission("novaonline.admin"))
                 .executes(ctx -> {
                     configManager.reloadConfigurations();
+                    plugin.getPlaytimePermissionService().reload();
                     plugin.getPlaytimeApi().restart();
 
                     Messages.ReloadPluginSuccessful.send(ctx.getSource().getSender());

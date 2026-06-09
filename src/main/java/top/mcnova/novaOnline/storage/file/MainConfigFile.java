@@ -27,10 +27,6 @@ public class MainConfigFile implements Configuration {
     public static final ConfiguredValue<Boolean> Enable_Death_Drop = ConfiguredValue.of(false);
     @HeaderComments({"游玩服务器多久之后死亡掉落"})
     public static final ConfiguredValue<Long> Death_Drop_After = ConfiguredValue.of(24 * 60 * 60L);
-    @HeaderComments({"是否开启tpa限制"})
-    public static final ConfiguredValue<Boolean> Enable_Tpa_Limit = ConfiguredValue.of(true);
-    @HeaderComments({"游玩服务器多久之后才能使用/tpa"})
-    public static final ConfiguredValue<Long> Use_Tpa_After = ConfiguredValue.of(12 * 60 * 60L);
     @HeaderComments({"是否开启新年倒计时"})
     public static final ConfiguredValue<Boolean> Enable_New_Year_Countdown = ConfiguredValue.of(false);
 

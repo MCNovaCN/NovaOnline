@@ -1,7 +1,5 @@
 package top.mcnova.novaOnline.manager;
 
-import cc.carm.lib.easysql.api.SQLQuery;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.menu.model.RewardItem;
@@ -9,6 +7,7 @@ import top.mcnova.novaOnline.storage.DataTables;
 import top.mcnova.novaOnline.storage.DatabaseManager;
 import top.mcnova.novaOnline.util.Logger;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.sql.*;
 import java.time.DayOfWeek;
@@ -27,6 +26,8 @@ public class PlayerDataManager {
 
     private final Map<UUID, Long> totalPlayTimeCache = new ConcurrentHashMap<>();
 
+    private final Map<UUID, Long> totalPlayTimeCacheUpdatedAt = new ConcurrentHashMap<>();
+
     private final Map<UUID, String> playerIpCache = new ConcurrentHashMap<>();
 
     public PlayerDataManager(Main plugin) {
@@ -35,18 +36,35 @@ public class PlayerDataManager {
     }
 
     public boolean isTotalPlayTimeCached(Player player) {
-        return totalPlayTimeCache.containsKey(player.getUniqueId());
+        return isTotalPlayTimeCached(player.getUniqueId());
+    }
+
+    public boolean isTotalPlayTimeCached(UUID uuid) {
+        return totalPlayTimeCache.containsKey(uuid);
     }
 
     public long getCachedTotalPlayTime(Player player) {
-        return totalPlayTimeCache.get(player.getUniqueId());
+        return getCachedTotalPlayTime(player.getUniqueId());
+    }
+
+    public long getCachedTotalPlayTime(UUID uuid) {
+        Long baseSeconds = totalPlayTimeCache.get(uuid);
+        if (baseSeconds == null) {
+            return 0L;
+        }
+        Long updatedAt = totalPlayTimeCacheUpdatedAt.get(uuid);
+        if (updatedAt == null) {
+            return baseSeconds;
+        }
+        long elapsedSeconds = Math.max(0L, TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - updatedAt));
+        return baseSeconds + elapsedSeconds;
     }
 
     // 获取带缓存的在线时长
     public CompletableFuture<Long> getCachedTotalPlayTimeOrRefresh(Player player) {
         Long cached = totalPlayTimeCache.get(player.getUniqueId());
         if (cached != null) {
-            return CompletableFuture.completedFuture(cached);
+            return CompletableFuture.completedFuture(getCachedTotalPlayTime(player));
         }
         return refreshTotalPlayTimeCache(player);
     }
@@ -54,29 +72,42 @@ public class PlayerDataManager {
     // 刷新缓存
     public CompletableFuture<Long> refreshTotalPlayTimeCache(Player player) {
         UUID uuid = player.getUniqueId();
+        String playerName = player.getName();
         return getTotalPlayTime(uuid)
                 .thenApply(seconds -> {
                     totalPlayTimeCache.put(uuid, seconds);
-                    Logger.debug("已缓存玩家 {} 的总在线时长: {} 秒", player.getName(), seconds);
+                    totalPlayTimeCacheUpdatedAt.put(uuid, System.currentTimeMillis());
+                    Logger.debug("已缓存玩家 {} 的总在线时长: {} 秒", playerName, seconds);
                     return seconds;
                 }).exceptionally(e -> {
                     Logger.error("获取玩家在线时长失败: " + e.getMessage(), e);
-                    return null;
+                    return 0L;
                 });
     }
 
     // 清除缓存（玩家退出时调用）
     public void clearPlayTimeCache(UUID uuid) {
         totalPlayTimeCache.remove(uuid);
+        totalPlayTimeCacheUpdatedAt.remove(uuid);
     }
 
-    public void updatePlayerIp(Player player) {
+    public void clearPlayerIpCache(UUID uuid) {
+        playerIpCache.remove(uuid);
+    }
+
+    public void clearPlayerCache(UUID uuid) {
+        clearPlayTimeCache(uuid);
+        clearPlayerIpCache(uuid);
+    }
+
+    public String updatePlayerIp(Player player) {
         Logger.debug("正在更新玩家 {} 的 IP 地址", player.getName());
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            String hostName = getPlayerIP(player);
-            playerIpCache.put(player.getUniqueId(), hostName);
-            Logger.debug("已缓存玩家 {} 的 IP 地址: {}", player.getName(), hostName);
-        });
+        String ip = getPlayerIP(player);
+        if (ip != null && !ip.isEmpty()) {
+            playerIpCache.put(player.getUniqueId(), ip);
+            Logger.debug("已缓存玩家 {} 的 IP 地址: {}", player.getName(), ip);
+        }
+        return ip;
     }
 
     private String getPlayerIP(Player player) {
@@ -85,7 +116,10 @@ public class PlayerDataManager {
             if (address == null) {
                 return null;
             }
-            return address.getHostName();
+            if (address.getAddress() != null) {
+                return address.getAddress().getHostAddress();
+            }
+            return address.getHostString();
         } catch (Exception e) {
             Logger.error("获取玩家IP地址失败: {}", e.getMessage());
             return null;
@@ -100,24 +134,54 @@ public class PlayerDataManager {
         return playerIpCache.get(player.getUniqueId());
     }
 
+    public String getOrCachePlayerIp(Player player) {
+        String cached = getCachedPlayerIp(player);
+        if (cached != null && !cached.isEmpty()) {
+            return cached;
+        }
+        return updatePlayerIp(player);
+    }
+
+    public boolean isLocalIp(String ip) {
+        if (ip == null || ip.isEmpty()) {
+            return false;
+        }
+        if (ip.equalsIgnoreCase("localhost")) {
+            return true;
+        }
+        try {
+            InetAddress address = InetAddress.getByName(ip);
+            return address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isSiteLocalAddress();
+        } catch (Exception e) {
+            Logger.warn("无法解析玩家IP地址: {}", ip);
+            return false;
+        }
+    }
+
     // 记录玩家登录
-    public void recordLogin(Player player) {
-        DataTables.PlayerData.get().createInsert().setColumnNames("uuid").setParams(player.getUniqueId().toString()).executeAsync();
+    public CompletableFuture<Void> recordLogin(Player player) {
+        String sql = "INSERT INTO " + DataTables.PlayerData.getTableName() + " (uuid) VALUES (?)";
+        return executeSQLAsync(sql, player.getUniqueId().toString());
     }
 
     // 记录玩家登出
-    public void recordLogout(Player player) {
-//        String sql = "UPDATE nova_online_player_logs SET quit_time = NOW(), is_online = 0 " +
-//                "WHERE uuid = ? AND is_online = 1 ORDER BY join_time DESC LIMIT 1";
-//        try (Connection conn = getConnection();
-//             PreparedStatement stmt = conn.prepareStatement(sql)) {
-//            stmt.setString(1, uuid.toString());
-//            stmt.executeUpdate();
-//        } catch (SQLException e) {
-//            e.printStackTrace();
-//        }
-        DataTables.PlayerData.get().createUpdate().addColumnValue("quit_time", new Timestamp(System.currentTimeMillis()))
-                .addCondition("uuid", player.getUniqueId().toString()).addCondition("quit_time", null).setLimit(1).build().executeAsync();
+    public CompletableFuture<Void> recordLogout(Player player) {
+        clearPlayerCache(player.getUniqueId());
+        return recordLogout(player.getUniqueId());
+    }
+
+    public CompletableFuture<Void> recordLogout(UUID uuid) {
+        String sql = "UPDATE " + DataTables.PlayerData.getTableName() + " " +
+                "SET quit_time = ? WHERE uuid = ? AND quit_time IS NULL ORDER BY join_time DESC LIMIT 1";
+        return executeSQLAsync(sql, new Timestamp(System.currentTimeMillis()), uuid.toString());
+    }
+
+    private CompletableFuture<Void> executeSQLAsync(String sql, Object... params) {
+        return CompletableFuture.runAsync(() -> databaseManager.executeSQL(sql, params))
+                .exceptionally(e -> {
+                    Logger.error("执行SQL失败: " + e.getMessage(), e);
+                    return null;
+                });
     }
 
     // 获取总在线时长
@@ -157,17 +221,7 @@ public class PlayerDataManager {
 
         Logger.debug("SQL: {}", sql);
         Logger.debug("Params: uuid: {}, start: {}, end: {}", uuid.toString(), Timestamp.valueOf(start), Timestamp.valueOf(end));
-//        AtomicLong totalSeconds = new AtomicLong();
 
-//        databaseManager.getSqlManager().createQuery().withPreparedSQL(sql)
-//                .setParams(uuid.toString(), Timestamp.valueOf(start).getTime(), Timestamp.valueOf(end).getTime()).executeFuture(success -> {
-//                    if (success.getResultSet().next()) {
-//                        long totalSeconds1 = success.getResultSet().getLong("total_seconds");
-//                        plugin.getSLF4JLogger().warn("totalSeconds: {}", totalSeconds1);
-//                        totalSeconds.set(totalSeconds1);
-//                    }
-//                });
-        // 显式关闭资源
         return databaseManager.executeQuery(sql,
                         Timestamp.valueOf(start), // GREATEST基准
                         Timestamp.valueOf(end),   // LEAST基准
@@ -181,27 +235,6 @@ public class PlayerDataManager {
                         throw new RuntimeException("Failed to read ResultSet", e);
                     }
                 });
-//
-//        future.thenAccept(totalSeconds1 -> {
-//            plugin.getSLF4JLogger().warn("totalSeconds: {}", totalSeconds1);
-//            totalSeconds.set(totalSeconds1);
-//        }).exceptionally(e -> {
-//            plugin.getSLF4JLogger().error("Query failed", e);
-//            return null;
-//        });
-
-//        future.thenAccept(resultSet -> {
-//            try {
-//                if (resultSet.next()) {
-//                    long totalSeconds1 = resultSet.getLong("total_seconds");
-//                    plugin.getSLF4JLogger().warn("totalSeconds: {}", totalSeconds1);
-//                    totalSeconds.set(totalSeconds1);
-//                }
-//            } catch (SQLException e) {
-//                throw new RuntimeException(e);
-//            }
-//        });
-//        return totalSeconds.get();
     }
 
 
@@ -249,8 +282,7 @@ public class PlayerDataManager {
     public CompletableFuture<Long> getWeeklyPlayTime(UUID uuid) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime startOfWeek = now.with(DayOfWeek.MONDAY).withHour(0).withMinute(0).withSecond(0);
-        CompletableFuture<Long> playTimeInRange = getPlayTimeInRange(uuid, startOfWeek, now);
-        return playTimeInRange;
+        return getPlayTimeInRange(uuid, startOfWeek, now);
     }
 
     // 获取本月在线时长
@@ -270,8 +302,7 @@ public class PlayerDataManager {
 
     public CompletableFuture<Long> getPlayTime(UUID uuid, RewardItem.Type range) {
         return switch (range) {
-            case Once -> null;
-            case RewardItem.Type.Daily -> getDailyPlayTime(uuid);
+            case Once, Daily -> getDailyPlayTime(uuid);
             case RewardItem.Type.Weekly -> getWeeklyPlayTime(uuid);
             case RewardItem.Type.Monthly -> getMonthlyPlayTime(uuid);
             case RewardItem.Type.Yearly -> getYearlyPlayTime(uuid);
@@ -380,49 +411,54 @@ public class PlayerDataManager {
     }
 
     public void setLastReceiveRewardTime(Player player, String rewardId) {
-        String ip = player.getAddress().getHostName();
-        DataTables.PlayerReward.get().createInsert().setColumnNames("uuid", "reward_id", "ip")
-                .setParams(player.getUniqueId().toString(), rewardId, ip).executeAsync();
+        recordRewardClaim(player.getUniqueId(), rewardId, getOrCachePlayerIp(player));
     }
 
-    public CompletableFuture<Date> getLastReceiveRewardTime(UUID uuid, String rewardId) {
-        return DataTables.PlayerReward.get().createQuery()
-                .selectColumns("time")
-                .addCondition("uuid", uuid.toString())
-                .addCondition("reward_id", rewardId)
-                .orderBy("time", false)
-                .setLimit(1)
-                .build().executeFuture(SQLQuery::getResultSet)
-                .thenApply(rs -> {
-                    try {
-                        if (rs.next()) {
-                            return rs.getDate("time");
-                        }
-                        return null;
-                    } catch (SQLException e) {
-                        throw new RuntimeException("Failed to get last reward claim time", e);
-                    }
-                });
+    public CompletableFuture<Void> recordRewardClaim(UUID uuid, String rewardId, String ip) {
+        String sql = "INSERT INTO " + DataTables.PlayerReward.getTableName() + " (uuid, reward_id, ip) VALUES (?, ?, ?)";
+        return executeSQLAsync(sql, uuid.toString(), rewardId, ip);
     }
 
-    public CompletableFuture<Date> getLastReceiveRewardTimeByIp(String ip, String rewardId) {
-        return DataTables.PlayerReward.get().createQuery()
-                .selectColumns("time")
-                .addCondition("ip", ip)
-                .addCondition("reward_id", rewardId)
-                .orderBy("time", false)
-                .setLimit(1)
-                .build().executeFuture(SQLQuery::getResultSet)
-                .thenApply(rs -> {
-                    try {
-                        if (rs.next()) {
-                            return rs.getDate("time");
-                        }
-                        return null;
-                    } catch (SQLException e) {
-                        throw new RuntimeException("Failed to get last reward claim time by IP", e);
-                    }
-                });
+    public CompletableFuture<Timestamp> getLastReceiveRewardTime(UUID uuid, String rewardId) {
+        String sql = "SELECT time FROM " + DataTables.PlayerReward.getTableName() +
+                " WHERE uuid = ? AND reward_id = ? ORDER BY time DESC LIMIT 1";
+        return databaseManager.executeQuery(sql, uuid.toString(), rewardId)
+                .thenApply(rs -> readTimestamp(rs, "Failed to get last reward claim time"));
+    }
+
+    public CompletableFuture<Timestamp> getLastReceiveRewardTimeByIp(String ip, String rewardId) {
+        if (ip == null || ip.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        String sql = "SELECT time FROM " + DataTables.PlayerReward.getTableName() +
+                " WHERE ip = ? AND reward_id = ? ORDER BY time DESC LIMIT 1";
+        return databaseManager.executeQuery(sql, ip, rewardId)
+                .thenApply(rs -> readTimestamp(rs, "Failed to get last reward claim time by IP"));
+    }
+
+    public CompletableFuture<Timestamp> getLatestReceiveRewardTime(UUID uuid, String ip, String rewardId) {
+        String sql;
+        Object[] params;
+        if (ip == null || ip.isEmpty()) {
+            sql = "SELECT MAX(time) AS time FROM " + DataTables.PlayerReward.getTableName() + " WHERE reward_id = ? AND uuid = ?";
+            params = new Object[]{rewardId, uuid.toString()};
+        } else {
+            sql = "SELECT MAX(time) AS time FROM " + DataTables.PlayerReward.getTableName() + " WHERE reward_id = ? AND (uuid = ? OR ip = ?)";
+            params = new Object[]{rewardId, uuid.toString(), ip};
+        }
+        return databaseManager.executeQuery(sql, params)
+                .thenApply(rs -> readTimestamp(rs, "Failed to get latest reward claim time"));
+    }
+
+    private Timestamp readTimestamp(ResultSet rs, String errorMessage) {
+        try {
+            if (rs.next()) {
+                return rs.getTimestamp("time");
+            }
+            return null;
+        } catch (SQLException e) {
+            throw new RuntimeException(errorMessage, e);
+        }
     }
 
     public enum TimeRange {
@@ -439,12 +475,23 @@ public class PlayerDataManager {
         }
 
         public static TimeRange fromString(String name) {
+            TimeRange range = parse(name);
+            return range == null ? TOTAL : range;
+        }
+
+        public static TimeRange parse(String name) {
+            if (name == null) {
+                return null;
+            }
+            if (name.equalsIgnoreCase("day")) {
+                return DAILY;
+            }
             for (TimeRange range : values()) {
                 if (range.name().equalsIgnoreCase(name)) {
                     return range;
                 }
             }
-            return TOTAL;
+            return null;
         }
     }
 
@@ -454,9 +501,9 @@ public class PlayerDataManager {
      * @return CompletableFuture<Boolean> true表示在线，false表示离线
      */
     public CompletableFuture<Boolean> isPlayerOnline(Player player) {
-        String sql = "SELECT quit_time FROM " + DataTables.PlayerData.getTableName() + 
+        String sql = "SELECT quit_time FROM " + DataTables.PlayerData.getTableName() +
                      " WHERE uuid = ? ORDER BY join_time DESC LIMIT 1";
-        
+
         return databaseManager.executeQuery(sql, player.getUniqueId().toString())
                 .thenApply(rs -> {
                     try {

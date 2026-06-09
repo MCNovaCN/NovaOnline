@@ -23,6 +23,7 @@ import java.time.Year;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static top.mcnova.novaOnline.util.Components.mm;
 
@@ -39,16 +40,31 @@ public class PlayerJoinOrQuit implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        playerDataManager.isPlayerOnline(player).thenAccept(isOnline -> {
-            if (!isOnline) {
-                playerDataManager.recordLogin(player);
-            }
+        UUID uuid = player.getUniqueId();
+        playerDataManager.updatePlayerIp(player);
 
-            // 缓存玩家总在线时长
-            playerDataManager.refreshTotalPlayTimeCache(player);
-
-            playerDataManager.updatePlayerIp(player);
-        });
+        playerDataManager.recordLogout(uuid)
+                .thenCompose(v -> {
+                    if (!player.isOnline()) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                    return playerDataManager.recordLogin(player);
+                })
+                .thenCompose(v -> {
+                    if (!player.isOnline()) {
+                        return CompletableFuture.completedFuture(0L);
+                    }
+                    return playerDataManager.refreshTotalPlayTimeCache(player);
+                })
+                .thenRun(() -> {
+                    if (player.isOnline()) {
+                        plugin.getPlaytimePermissionService().checkAndGrant(player);
+                    }
+                })
+                .exceptionally(e -> {
+                    Logger.error("记录玩家登录状态失败: " + e.getMessage(), e);
+                    return null;
+                });
 
         if (MainConfigFile.Enable_New_Year_Countdown.get()) {
             // 显示 BossBar 倒计时

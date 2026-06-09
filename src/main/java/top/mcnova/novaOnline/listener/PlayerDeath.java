@@ -14,7 +14,6 @@ import top.mcnova.novaOnline.storage.file.MainConfigFile;
 import top.mcnova.novaOnline.util.Logger;
 
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
 
 public class PlayerDeath implements Listener {
     private final Main plugin;
@@ -32,12 +31,14 @@ public class PlayerDeath implements Listener {
         }
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
-        Logger.debug("getKeepInventory={}",event.getKeepInventory());
-        Long playTime = null;
-        try {
-            playTime = playerDataManager.getTotalPlayTime(uuid).get();
-        } catch (InterruptedException | ExecutionException e) {
-            throw new RuntimeException(e);
+        Logger.debug("getKeepInventory={}", event.getKeepInventory());
+        long playTime;
+        if (playerDataManager.isTotalPlayTimeCached(uuid)) {
+            playTime = playerDataManager.getCachedTotalPlayTime(uuid);
+        } else {
+            Logger.debug("玩家 {} 的总在线时间尚未缓存，本次死亡不改变掉落规则", player.getName());
+            playerDataManager.refreshTotalPlayTimeCache(player);
+            return;
         }
         Logger.debug("玩家 {} 的总在线时间: {}", player.getName(), playTime);
         Logger.debug("游玩服务器多久之后死亡掉落: {}", MainConfigFile.Death_Drop_After.getOrDefault());

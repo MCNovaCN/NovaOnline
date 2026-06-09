@@ -1,17 +1,14 @@
 package top.mcnova.novaOnline;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 import top.mcnova.novaOnline.api.http.PlaytimeApi;
 import top.mcnova.novaOnline.command.CommandManager;
-import top.mcnova.novaOnline.command.OnlineTimeCommand;
-import top.mcnova.novaOnline.command.RewerdMenuCommand;
-import top.mcnova.novaOnline.listener.PlayerCommand;
 import top.mcnova.novaOnline.listener.PlayerDeath;
 import top.mcnova.novaOnline.listener.PlayerJoinOrQuit;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
+import top.mcnova.novaOnline.manager.PlaytimePermissionService;
 import top.mcnova.novaOnline.storage.ConfigManager;
 import top.mcnova.novaOnline.storage.DatabaseManager;
 import top.mcnova.novaOnline.storage.Messages;
@@ -23,6 +20,7 @@ public final class Main extends JavaPlugin {
     private ConfigManager configManager;
     private DatabaseManager databaseManager;
     private PlayerDataManager playerDataManager;
+    private PlaytimePermissionService playtimePermissionService;
 
     private PlaytimeApi playtimeApi;
     private static ToastUtil toastUtil;
@@ -35,16 +33,25 @@ public final class Main extends JavaPlugin {
         configManager = new ConfigManager(this);
 
         databaseManager = new DatabaseManager(this);
+        if (!databaseManager.isAvailable()) {
+            getComponentLogger().error(Messages.DatabaseConnectFailed.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
 
         playerDataManager = new PlayerDataManager(this);
 
-        registerListeners(new PlayerJoinOrQuit(this), new PlayerDeath(this), new PlayerCommand(this));
+        playtimePermissionService = new PlaytimePermissionService(this);
+
+        registerListeners(new PlayerJoinOrQuit(this), new PlayerDeath(this));
 
         new CommandManager(this);
 
         toastUtil = new ToastUtil(this);
 
         playtimeApi = new PlaytimeApi(this);
+
+        playtimePermissionService.start();
 
         getComponentLogger().info(Messages.PluginEnable.getMessage());
     }
@@ -53,9 +60,17 @@ public final class Main extends JavaPlugin {
     public void onDisable() {
         // Plugin shutdown logic
         // 记录所有在线玩家的退出时间
-        Bukkit.getOnlinePlayers().forEach(player -> playerDataManager.recordLogout(player));
+        if (playerDataManager != null) {
+            Bukkit.getOnlinePlayers().forEach(player -> playerDataManager.recordLogout(player));
+        }
 
-        getPlaytimeApi().stop();
+        if (playtimePermissionService != null) {
+            playtimePermissionService.stop();
+        }
+
+        if (playtimeApi != null) {
+            playtimeApi.stop();
+        }
 
         getComponentLogger().info(Messages.PluginDisable.getMessage());
     }
@@ -84,5 +99,9 @@ public final class Main extends JavaPlugin {
 
     public PlaytimeApi getPlaytimeApi() {
         return playtimeApi;
+    }
+
+    public PlaytimePermissionService getPlaytimePermissionService() {
+        return playtimePermissionService;
     }
 }

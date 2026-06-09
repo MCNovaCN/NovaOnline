@@ -8,27 +8,25 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
 import top.mcnova.novaOnline.util.ItemBuilder;
+import top.mcnova.novaOnline.util.Logger;
 
-import java.sql.Date;
+import java.sql.Timestamp;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import static top.mcnova.novaOnline.util.Components.mm;
 
-public class RewardItem extends GuiItem {
-    private PlayerDataManager playerDataManager;
+public class RewardItem {
     private final String rewardId;
     private final int slot;
     private final Type type;
     private final long needTime;
     private final java.util.Date startDate;
     private final java.util.Date endDate;
-    private Date lastReceiveReward = null;
-    private boolean clicked = false;
-    private Gui gui;
-    private long onlineTime = 0;
 
     // 图标构建数据
     private final Material iconMaterial;
@@ -48,7 +46,6 @@ public class RewardItem extends GuiItem {
                       Material iconMaterial, int iconAmount, String iconName, List<String> iconLore,
                       Map<Enchantment, Integer> iconEnchantments, Set<ItemFlag> iconFlags,
                       Map<String, String> statusTextMap, Map<String, Consumer<Player>> actionMap) {
-        super(new ItemStack(Material.STONE));
         this.rewardId = rewardId;
         this.slot = slot;
         this.type = type;
@@ -58,36 +55,18 @@ public class RewardItem extends GuiItem {
         this.iconMaterial = iconMaterial;
         this.iconAmount = iconAmount;
         this.iconName = iconName;
-        this.iconLore = iconLore;
-        this.iconEnchantments = iconEnchantments;
-        this.iconFlags = iconFlags;
-        this.statusTextMap = statusTextMap;
-        this.actionMap = actionMap;
-
-        setAction(event -> {
-            Player player = (Player) event.getWhoClicked();
-            if (isAlreadyRewarded() || clicked) {
-                actionMap.getOrDefault("on-already-claimed", p -> {}).accept(player);
-            } else if (canReceiveReward()) {
-                clicked = true;
-                actionMap.getOrDefault("on-claim", p -> {}).accept(player);
-                playerDataManager.setLastReceiveRewardTime(player, rewardId);
-            } else if (!isStarted()) {
-                actionMap.getOrDefault("on-not-started", p -> {}).accept(player);
-            } else if (isEnded()) {
-                actionMap.getOrDefault("on-ended", p -> {}).accept(player);
-            } else {
-                actionMap.getOrDefault("on-cannot-claim", p -> {}).accept(player);
-            }
-            gui.update();
-        });
+        this.iconLore = List.copyOf(iconLore);
+        this.iconEnchantments = Map.copyOf(iconEnchantments);
+        this.iconFlags = Set.copyOf(iconFlags);
+        this.statusTextMap = Map.copyOf(statusTextMap);
+        this.actionMap = Map.copyOf(actionMap);
     }
 
-    private boolean isAlreadyRewarded() {
-        return type.equals(Type.Once) && lastReceiveReward != null || lastReceiveReward != null && isInCooldown();
+    private boolean isAlreadyRewarded(Timestamp lastReceiveReward) {
+        return type.equals(Type.Once) && lastReceiveReward != null || lastReceiveReward != null && isInCooldown(lastReceiveReward);
     }
 
-    private boolean isInCooldown() {
+    private boolean isInCooldown(Timestamp lastReceiveReward) {
         Calendar lastClaim = Calendar.getInstance();
         lastClaim.setTimeInMillis(lastReceiveReward.getTime());
 
@@ -106,7 +85,7 @@ public class RewardItem extends GuiItem {
         };
     }
 
-    private boolean canReceiveReward() {
+    private boolean canReceiveReward(long onlineTime) {
         return isWithinTimeRange() && onlineTime >= needTime;
     }
 
@@ -158,27 +137,69 @@ public class RewardItem extends GuiItem {
         return builder.build();
     }
 
-    public void setItem(PlayerDataManager playerDataManager, Gui gui, long onlineTime, Date lastReceiveTime) {
-        this.gui = gui;
-        this.onlineTime = onlineTime;
-        this.lastReceiveReward = lastReceiveTime;
-        this.playerDataManager = playerDataManager;
-        clicked = false;
+    public GuiItem createGuiItem(Main plugin, PlayerDataManager playerDataManager, Gui gui, String ip, long onlineTime, Timestamp lastReceiveTime) {
+        GuiItem guiItem = new GuiItem(buildItemStack(onlineTime, lastReceiveTime));
+        AtomicBoolean clicked = new AtomicBoolean(false);
+        guiItem.setAction(event -> {
+            if (!(event.getWhoClicked() instanceof Player player)) {
+                return;
+            }
+            if (clicked.get()) {
+                actionMap.getOrDefault("on-already-claimed", p -> {}).accept(player);
+                return;
+            }
+            if (!isStarted()) {
+                actionMap.getOrDefault("on-not-started", p -> {}).accept(player);
+                return;
+            }
+            if (isEnded()) {
+                actionMap.getOrDefault("on-ended", p -> {}).accept(player);
+                return;
+            }
+            if (!canReceiveReward(onlineTime)) {
+                actionMap.getOrDefault("on-cannot-claim", p -> {}).accept(player);
+                return;
+            }
 
-        ItemStack itemStack;
-        if (isAlreadyRewarded()) {
-            itemStack = buildItemForStatus("already-claimed");
-        } else if (canReceiveReward()) {
-            itemStack = buildItemForStatus("can-claim");
+            clicked.set(true);
+            playerDataManager.getLatestReceiveRewardTime(player.getUniqueId(), ip, rewardId)
+                    .thenCompose(latest -> {
+                        if (isAlreadyRewarded(latest)) {
+                            return java.util.concurrent.CompletableFuture.completedFuture(false);
+                        }
+                        return playerDataManager.recordRewardClaim(player.getUniqueId(), rewardId, ip).thenApply(v -> true);
+                    })
+                    .thenAccept(success -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        if (success) {
+                            actionMap.getOrDefault("on-claim", p -> {}).accept(player);
+                            guiItem.setItemStack(buildItemForStatus("already-claimed"));
+                        } else {
+                            actionMap.getOrDefault("on-already-claimed", p -> {}).accept(player);
+                        }
+                        gui.update();
+                    }))
+                    .exceptionally(e -> {
+                        clicked.set(false);
+                        Logger.error("领取奖励失败: " + e.getMessage(), e);
+                        plugin.getServer().getScheduler().runTask(plugin, () -> actionMap.getOrDefault("on-cannot-claim", p -> {}).accept(player));
+                        return null;
+                    });
+        });
+        return guiItem;
+    }
+
+    private ItemStack buildItemStack(long onlineTime, Timestamp lastReceiveTime) {
+        if (isAlreadyRewarded(lastReceiveTime)) {
+            return buildItemForStatus("already-claimed");
+        } else if (canReceiveReward(onlineTime)) {
+            return buildItemForStatus("can-claim");
         } else if (!isStarted()) {
-            itemStack = buildItemForStatus("not-started");
+            return buildItemForStatus("not-started");
         } else if (isEnded()) {
-            itemStack = buildItemForStatus("ended");
+            return buildItemForStatus("ended");
         } else {
-            itemStack = buildItemForStatus("cannot-claim");
+            return buildItemForStatus("cannot-claim");
         }
-        setItemStack(itemStack);
-        gui.setItem(slot, this);
     }
 
     public String getRewardId() {

@@ -84,19 +84,20 @@ public class OnlineTimeCommand {
         CompletableFuture<Long> totalFuture = playerDataManager.getTotalPlayTime(uuid);
 
         // 2. 等待所有查询完成
-        CompletableFuture.allOf(dailyFuture, weeklyFuture, monthlyFuture, yearlyFuture, totalFuture).thenRun(() -> {
-            sender.sendMessage(self ? "§e===== 你的在线时间统计 =====" : "§e===== " + target.getName() + " 的在线时间统计 =====");
+        CompletableFuture.allOf(dailyFuture, weeklyFuture, monthlyFuture, yearlyFuture, totalFuture).thenRun(() ->
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    sender.sendMessage(self ? "§e===== 你的在线时间统计 =====" : "§e===== " + target.getName() + " 的在线时间统计 =====");
 //            sender.sendMessage("§a老的今日: " + playerDataManager.formatDuration(oldDailyFuture.join()));
-            sender.sendMessage("§6今日:" + playerDataManager.formatDuration(dailyFuture.join()));
-            sender.sendMessage("§a本周:" + playerDataManager.formatDuration(weeklyFuture.join()));
-            sender.sendMessage("§b本月:" + playerDataManager.formatDuration(monthlyFuture.join()));
-            sender.sendMessage("§c本年:" + playerDataManager.formatDuration(yearlyFuture.join()));
-            sender.sendMessage("§e总时长:" + playerDataManager.formatDuration(totalFuture.join()));
+                    sender.sendMessage("§6今日:" + playerDataManager.formatDuration(dailyFuture.join()));
+                    sender.sendMessage("§a本周:" + playerDataManager.formatDuration(weeklyFuture.join()));
+                    sender.sendMessage("§b本月:" + playerDataManager.formatDuration(monthlyFuture.join()));
+                    sender.sendMessage("§c本年:" + playerDataManager.formatDuration(yearlyFuture.join()));
+                    sender.sendMessage("§e总时长:" + playerDataManager.formatDuration(totalFuture.join()));
 
-            long queryTime = System.currentTimeMillis() - startTime; // 计算耗时
-            Logger.debug("SQL查询耗时: " + queryTime + "ms");
-        }).exceptionally(e -> {
-            sender.sendMessage(mm("<red>查询在线时间失败"));
+                    long queryTime = System.currentTimeMillis() - startTime; // 计算耗时
+                    Logger.debug("SQL查询耗时: " + queryTime + "ms");
+                })).exceptionally(e -> {
+            Bukkit.getScheduler().runTask(plugin, () -> sender.sendMessage(mm("<red>查询在线时间失败")));
             plugin.getSLF4JLogger().error("查询在线时间失败", e);
             return null;
         });

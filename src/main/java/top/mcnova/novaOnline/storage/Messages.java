@@ -18,11 +18,7 @@ public enum Messages {
     ExecuteSuccessful("%prefix% <green>命令执行成功", "command"),
     DeathDropTip("%prefix% <red>你的在线时间超过了 <gold>24 <red>小时，死亡会掉落物品，下次小心点哦~"),
     LocalIp("%prefix% <yellow>请使用mcnova.top进入服务器，然后再领取在线奖励<br><red>温馨提示：请不要尝试使用假人领取在线奖励！"),
-    TotalTimeNotCached("<red>出现错误，请重试。","tpa_limit"),
-    NewPlayerCantTpaOldPlayer("<red>你暂时还不能tpa <aqua><target><gray>，<red>原因：总在线时间小于 <gold>12 <red>小时<br><aqua>你的总在线时长是：<gold><total_time><gray>，<aqua>你还需要再玩 <gold><need_time> <aqua>才能tpa <target><br><green>温馨提示<gray>：<green>你可以tpa总在线时长小于 <gold>12 <green>小时的玩家", "tpa_limit"),
-    NewPlayerCantTpaHereOldPlayer("<red>你暂时还不能tpahere <aqua><target><gray>，<red>原因：总在线时间小于 <gold>12 <red>小时<br><aqua>你的总在线时长是：<gold><total_time><gray>，<aqua>你还需要再玩 <gold><need_time> <aqua>才能tpahere <target><br><green>温馨提示<gray>：<green>你可以tpahere总在线时长小于 <gold>12 <green>小时的玩家", "tpa_limit"),
-    OldPlayerCantTpaNewPlayer("<red>你暂时还不能tpa <aqua><target><gray>，<red>原因：<target> 的总在线时间小于 <gold>12 <red>小时<br><aqua>他的总在线时长是：<gold><total_time><gray>，<aqua>他还需要再玩 <gold><need_time> <aqua>才能被tpa<br><green>温馨提示<gray>：<green>你可以tpa总在线时长超过 <gold>12 <green>小时的玩家", "tpa_limit"),
-    OldPlayerCantTpaHereNewPlayer("<red>你暂时还不能tpahere <aqua><target><gray>，<red>原因：<target> 的总在线时间小于 <gold>12 <red>小时<br><aqua>他的总在线时长是：<gold><total_time><gray>，<aqua>他还需要再玩 <gold><need_time> <aqua>才能被tpahere<br><green>温馨提示<gray>：<green>你可以tpahere总在线时长超过 <gold>12 <green>小时的玩家", "tpa_limit"),
+    PlaytimePermissionGranted("%prefix% <green>你的在线时长已达到要求，已获得权限：<gold><permission>", "playtime_permission"),
     ReloadPluginSuccessful("%prefix% <green>插件配置重载成功", "command");
 
     private String message;

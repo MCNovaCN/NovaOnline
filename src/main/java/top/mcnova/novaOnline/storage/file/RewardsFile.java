@@ -167,7 +167,7 @@ public class RewardsFile extends BaseYamlConfig {
      *   <li>1d → 1 天 (86400 秒)</li>
      * </ul>
      */
-    static long parseTimeString(String timeStr) {
+    public static long parseTimeString(String timeStr) {
         if (timeStr == null || timeStr.isEmpty()) return 0;
         try {
             return Long.parseLong(timeStr);

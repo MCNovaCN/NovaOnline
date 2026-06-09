@@ -27,9 +27,9 @@ public enum DataTables {
         table.addColumn("reward_id", "VARCHAR(255) NOT NULL COMMENT '奖励类型'");
 //        table.addColumn("type", "VARCHAR(16) NOT NULL COMMENT '奖励类型'");
         table.addColumn("time", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '领取时间'");
-        table.addColumn("ip", "VARCHAR(15) COMMENT '玩家IP地址'");
+        table.addColumn("ip", "VARCHAR(45) COMMENT '玩家IP地址'");
         table.setIndex(IndexType.INDEX, "uuid_reward_time_index", "uuid", "reward_id", "time");
-        table.setIndex(IndexType.INDEX, "ip_reward_time_index", "ip","reward_id", "time");
+        table.setIndex(IndexType.INDEX, "ip_reward_time_index", "ip", "reward_id", "time");
     }));
 
 //    USER(SQLTable.of("user", (table) -> {
@@ -58,20 +58,33 @@ public enum DataTables {
         return this.table;
     }
 
-    public static void initialize(@NotNull SQLManager manager, @Nullable String tablePrefix, @NotNull JavaPlugin plugin) {
+    public static boolean initialize(@NotNull SQLManager manager, @Nullable String tablePrefix, @NotNull JavaPlugin plugin) {
+        boolean success = true;
         for (DataTables dataTable : values()) {
             try {
                 dataTable.get().create(manager, tablePrefix);
                 plugin.getComponentLogger().info(Messages.TableCreateSuccessful.getMessage());
             } catch (SQLException e) {
-                // 提示异常
+                success = false;
                 if (MainConfigFile.Debug_Mode.getOrDefault()) {
                     e.printStackTrace();
                 }
                 plugin.getComponentLogger().error(Messages.DatabaseConnectFailed.getMessage());
             }
         }
-        plugin.getComponentLogger().info(Messages.DatabaseConnectSuccessful.getMessage());
+
+        if (success) {
+            try {
+                manager.executeSQL("ALTER TABLE " + PlayerReward.getTableName() + " MODIFY COLUMN ip VARCHAR(45) COMMENT '玩家IP地址'");
+            } catch (Exception e) {
+                if (MainConfigFile.Debug_Mode.getOrDefault()) {
+                    e.printStackTrace();
+                }
+                plugin.getComponentLogger().warn("无法自动更新玩家IP字段长度，请确认 {}.ip 为 VARCHAR(45)", PlayerReward.getTableName());
+            }
+            plugin.getComponentLogger().info(Messages.DatabaseConnectSuccessful.getMessage());
+        }
+        return success;
     }
 
 }
