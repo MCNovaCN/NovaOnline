@@ -1,7 +1,7 @@
 name: NovaOnline
 version: ${project.version}
 main: top.mcnova.novaOnline.Main
-api-version: '26.1'
+api-version: '26.1.2'
 prefix: NovaOnline
 authors: [ zjls ]
 softdepend: [ LuckPerms ]
