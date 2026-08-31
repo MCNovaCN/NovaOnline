@@ -29,6 +29,10 @@ public class MainConfigFile implements Configuration {
     public static final ConfiguredValue<Long> Death_Drop_After = ConfiguredValue.of(24 * 60 * 60L);
     @HeaderComments({"是否开启新年倒计时"})
     public static final ConfiguredValue<Boolean> Enable_New_Year_Countdown = ConfiguredValue.of(false);
+    @HeaderComments({"是否在玩家达到奖励领取条件时主动提醒"})
+    public static final ConfiguredValue<Boolean> Enable_Reward_Reminder = ConfiguredValue.of(true);
+    @HeaderComments({"奖励提醒的检查间隔（秒），同一次登录内每个奖励只会提醒一次"})
+    public static final ConfiguredValue<Integer> Reward_Reminder_Interval = ConfiguredValue.of(600);
 
     public static class Menu implements Configuration {
         @HeaderComments({"在线奖励菜单的标题"})

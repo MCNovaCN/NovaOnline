@@ -1,49 +1,47 @@
 package top.mcnova.novaOnline.storage.base;
 
-
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
+import top.mcnova.novaOnline.util.Logger;
 
 import java.io.File;
 import java.io.IOException;
 
+/**
+ * 基于 Bukkit YamlConfiguration 的配置文件，首次加载时从 jar 内释放默认文件。
+ */
+public abstract class BaseYamlConfig {
 
-public class BaseYamlConfig implements IBaseYamlConfig {
-    public FileConfiguration config;
-    private final File yamlFile;
     private final JavaPlugin plugin;
+    private final File file;
 
-    public BaseYamlConfig(JavaPlugin plugin, String name) {
+    protected FileConfiguration config;
+
+    protected BaseYamlConfig(JavaPlugin plugin, String name) {
         this.plugin = plugin;
         String fileName = name + ".yml";
-        yamlFile = new File(plugin.getDataFolder(), fileName);
-        if (!yamlFile.exists()) {
+        this.file = new File(plugin.getDataFolder(), fileName);
+        if (!file.exists()) {
             plugin.saveResource(fileName, false);
         }
     }
 
-    @Override
     public void load() {
-        reload();
+        config = YamlConfiguration.loadConfiguration(file);
     }
 
-    @Override
-    public void reload() {
-        config = YamlConfiguration.loadConfiguration(yamlFile);
-    }
-
-    @Override
     public void save() {
         try {
-            config.save(yamlFile);
+            config.save(file);
         } catch (IOException e) {
-            e.printStackTrace();
+            Logger.error("保存配置文件 {} 失败", file.getName(), e);
+            return;
         }
-        reload();
+        load();
     }
 
-    public JavaPlugin getPlugin() {
+    protected JavaPlugin getPlugin() {
         return plugin;
     }
 }

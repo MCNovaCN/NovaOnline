@@ -19,6 +19,9 @@ public enum Messages {
     DeathDropTip("%prefix% <red>你的在线时间超过了 <gold>24 <red>小时，死亡会掉落物品，下次小心点哦~"),
     LocalIp("%prefix% <yellow>请使用mcnova.top进入服务器，然后再领取在线奖励<br><red>温馨提示：请不要尝试使用假人领取在线奖励！"),
     PlaytimePermissionGranted("%prefix% <green>你的在线时长已达到要求，已获得权限：<gold><permission>", "playtime_permission"),
+    RewardClaimReminder("%prefix% <green>你有 <gold><reward_count> <green>个在线奖励可以领取了，点击这条消息即可领取！", "reward"),
+    RewardMenuButton("<gray>[<gold>我也要领<gray>]", "reward"),
+    RewardMenuButtonHover("<yellow>点击打开在线奖励菜单", "reward"),
     ReloadPluginSuccessful("%prefix% <green>插件配置重载成功", "command");
 
     private String message;

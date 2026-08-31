@@ -1,0 +1,28 @@
+# ============================================
+#  NovaOnline 在线时长权限配置文件
+#  需要安装 LuckPerms
+# ============================================
+
+# 是否启用在线时长自动授权功能
+enabled: true
+
+# 检查间隔（秒）。玩家达到条件后，会在下一次检查时自动获得权限。
+check-interval-seconds: 60
+
+# 成功给予权限时是否通知玩家
+notify-player: true
+
+# 在线时长权限规则
+rules:
+  # 示例：在线4小时后给予 HuskHomes TPA 权限
+  tpa:
+    # 支持格式：10s / 5m / 2h / 1d 或纯数字秒
+    need-online-time: 4h
+    permissions:
+      - "huskhomes.command.tpa"
+
+  # 示例：在线4小时后给予 HuskHomes TPAHere 权限
+  tpahere:
+    need-online-time: 4h
+    permissions:
+      - "huskhomes.command.tpahere"

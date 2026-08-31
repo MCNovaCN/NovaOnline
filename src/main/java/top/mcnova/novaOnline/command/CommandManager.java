@@ -2,15 +2,15 @@ package top.mcnova.novaOnline.command;
 
 import top.mcnova.novaOnline.Main;
 
+/**
+ * 注册插件的所有命令。
+ */
 public class CommandManager {
-    private final Main plugin;
 
     public CommandManager(Main plugin) {
-        this.plugin = plugin;
-
         new OnlineTimeCommand(plugin);
-        new RewerdMenuCommand(plugin);
         new OnlineTimeTopCommand(plugin);
+        new RewardMenuCommand(plugin);
         new ReloadCommand(plugin);
     }
 }

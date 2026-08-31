@@ -83,13 +83,19 @@ rewards:
     #     console:<指令>             - 以控制台身份执行指令   例：console:give %player% diamond 3
     #     message:<消息>             - 发送消息给玩家   例：message:<green>领取成功！
     #     broadcast:<消息>           - 全服广播   例：broadcast:<gold>%player% 领取了在线奖励！
+    #                                   广播末尾会自动追加一个可点击的「我也要领」按钮，
+    #                                   点击即可打开奖励菜单，按钮文字见 messages.yml 的 reward 段
     #     sound:<音效> <音量> <音调>  - 播放音效   例：sound:entity.player.levelup 1 1
-    #     title:<主标题>:<副标题>:<淡入>:<持续>:<淡出>
-    #                                 - 显示标题   例：title:<gold>恭喜:<yellow>领取成功:10:40:10
+    #     title:<主标题>:<副标题>:<淡入毫秒>:<持续毫秒>:<淡出毫秒>
+    #                                 - 显示标题   例：title:<gold>恭喜:<yellow>领取成功:500:2000:500
+    #                                   注意：标题文字里不能出现冒号，含冒号的 MiniMessage 标签
+    #                                   （如 <gradient:red:blue>）请改用 message 或 actionbar
     #     actionbar:<消息>           - 显示操作栏文字   例：actionbar:<green>+100 繁星碎片
     #     toast:<图标>:<标题>:<样式>  - 显示成就弹窗   例：toast:DIAMOND:&a奖励领取:CHALLENGE
+    #                                   样式可选 GOAL / TASK / CHALLENGE，标题支持 & 颜色代码，| 表示换行
     #     close                     - 关闭当前菜单
-    #   %player% 会被替换为玩家名称
+    #   %player% 会被替换为玩家名称（command / console），消息类动作可用 <player_name> 标签
+    #   配置错误的动作会在启动或重载时输出警告并被跳过
     actions:
       # on-claim: 成功领取时执行
       on-claim:
@@ -97,6 +103,8 @@ rewards:
         - "message:<green>你获得了3个钻石"
         - "sound:entity_player_levelup 1 1"
         - "toast:diamond:&a在线10分钟:CHALLENGE"
+        # 取消注释即可开启全服广播（末尾自动带「我也要领」按钮）
+        # - "broadcast:<gold><player_name> <yellow>领取了在线10分钟奖励！"
 
       # on-cannot-claim: 不满足条件时执行
       on-cannot-claim:

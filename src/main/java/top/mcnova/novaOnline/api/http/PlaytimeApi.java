@@ -16,12 +16,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 public class PlaytimeApi {
-    private final Main plugin;
     private final PlayerDataManager playerDataManager;
     private Javalin app;
 
     public PlaytimeApi(Main plugin) {
-        this.plugin = plugin;
         playerDataManager = plugin.getPlayerDataManager();
 
         createAndStartServer();
@@ -71,42 +69,27 @@ public class PlaytimeApi {
     }
 
     private void getTotalTopPlayTimes(Context ctx) {
-        Logger.debug("收到请求：获取排行榜");
-        int limit = getLimit(ctx);
-        Logger.debug("处理请求，limit={}", limit);
-
-        ctx.future(() -> playerDataManager.getTopPlayTimes(limit, PlayerDataManager.TimeRange.TOTAL)
-                .thenAccept(result -> {
-                    Logger.debug("成功返回排行榜数据，记录数: {}", result.size());
-                    ctx.json(new ApiResponse(true, new TopPlayTimesResponse(result, PlayerDataManager.TimeRange.TOTAL)));
-                })
-                .exceptionally(e -> {
-                    Logger.error("<red>获取排行榜失败", e);
-                    ctx.status(500).json(new ApiResponse(false, "获取排行榜失败"));
-                    return null;
-                }));
+        respondTop(ctx, PlayerDataManager.TimeRange.TOTAL);
     }
 
     private void getTopPlayTimes(Context ctx) {
-        Logger.debug("收到请求：获取排行榜");
-
         String rangeText = ctx.pathParam("range");
         PlayerDataManager.TimeRange range = PlayerDataManager.TimeRange.parse(rangeText);
         if (range == null) {
             ctx.status(400).json(new ApiResponse(false, "无效的排行榜范围: " + rangeText));
             return;
         }
-        int limit = getLimit(ctx);
+        respondTop(ctx, range);
+    }
 
-        Logger.debug("处理请求，limit={}", limit);
+    private void respondTop(Context ctx, PlayerDataManager.TimeRange range) {
+        int limit = getLimit(ctx);
+        Logger.debug("收到排行榜请求，range={}，limit={}", range, limit);
 
         ctx.future(() -> playerDataManager.getTopPlayTimes(limit, range)
-                .thenAccept(result -> {
-                    Logger.debug("成功返回排行榜数据，记录数: {}", result.size());
-                    ctx.json(new ApiResponse(true, new TopPlayTimesResponse(result, range)));
-                })
+                .thenAccept(result -> ctx.json(new ApiResponse(true, new TopPlayTimesResponse(result, range))))
                 .exceptionally(e -> {
-                    Logger.error("<red>获取排行榜失败", e);
+                    Logger.error("获取排行榜失败", e);
                     ctx.status(500).json(new ApiResponse(false, "获取排行榜失败"));
                     return null;
                 }));
@@ -121,21 +104,18 @@ public class PlaytimeApi {
             return;
         }
 
-        long startTime = System.currentTimeMillis();
-
         CompletableFuture<Long> dailyFuture = playerDataManager.getDailyPlayTime(uuid);
         CompletableFuture<Long> weeklyFuture = playerDataManager.getWeeklyPlayTime(uuid);
         CompletableFuture<Long> monthlyFuture = playerDataManager.getMonthlyPlayTime(uuid);
         CompletableFuture<Long> yearlyFuture = playerDataManager.getYearlyPlayTime(uuid);
 
-        ctx.future(() -> CompletableFuture.allOf(dailyFuture, weeklyFuture, monthlyFuture, yearlyFuture).thenRun(() -> {
-            long queryTime = System.currentTimeMillis() - startTime;
-            Logger.debug("SQL查询耗时: " + queryTime + "ms");
-            ctx.json(new ApiResponse(true, new PlayerOnlineStatResponse(uuid, dailyFuture.join(), weeklyFuture.join(), monthlyFuture.join(), yearlyFuture.join())));
-        }).exceptionally(e -> {
-            plugin.getSLF4JLogger().error("查询在线时间失败", e);
-            ctx.status(500).json(new ApiResponse(false, "查询在线时间失败"));
-            return null;
-        }));
+        ctx.future(() -> CompletableFuture.allOf(dailyFuture, weeklyFuture, monthlyFuture, yearlyFuture)
+                .thenRun(() -> ctx.json(new ApiResponse(true, new PlayerOnlineStatResponse(
+                        uuid, dailyFuture.join(), weeklyFuture.join(), monthlyFuture.join(), yearlyFuture.join()))))
+                .exceptionally(e -> {
+                    Logger.error("查询玩家 {} 的在线时间失败", uuid, e);
+                    ctx.status(500).json(new ApiResponse(false, "查询在线时间失败"));
+                    return null;
+                }));
     }
 }
