@@ -9,20 +9,29 @@ import top.mcnova.novaOnline.api.model.ApiResponse;
 import top.mcnova.novaOnline.api.model.PlayerOnlineStatResponse;
 import top.mcnova.novaOnline.api.model.TopPlayTimesResponse;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
+import top.mcnova.novaOnline.manager.PlayerNames;
 import top.mcnova.novaOnline.storage.file.MainConfigFile;
 import top.mcnova.novaOnline.util.Logger;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
 
 public class PlaytimeApi {
     private final PlayerDataManager playerDataManager;
+    private final Executor mainThread;
+    private final PlayerNames names;
+    private final Semaphore requests = new Semaphore(32);
     private Javalin app;
 
     public PlaytimeApi(Main plugin) {
         playerDataManager = plugin.getPlayerDataManager();
-
-        createAndStartServer();
+        names = plugin.getPlayerNames();
+        mainThread = plugin.getServer().getScheduler().getMainThreadExecutor(plugin);
+        restart();
     }
 
     private void createAndStartServer() {
@@ -45,13 +54,29 @@ public class PlaytimeApi {
 
     public void stop() {
         if (app != null) {
-            app.stop();
+            try {
+                app.stop();
+            } catch (RuntimeException e) {
+                Logger.error("关闭 HTTP 服务失败", e);
+            } finally {
+                app = null;
+            }
         }
     }
 
-    public void restart() {
+    public boolean restart() {
+        if (app != null && app.port() == MainConfigFile.Server_Port.getOrDefault()) {
+            return true;
+        }
         stop();
-        createAndStartServer();
+        try {
+            createAndStartServer();
+            return true;
+        } catch (RuntimeException e) {
+            Logger.error("HTTP 服务启动失败，在线计时和奖励功能将继续运行", e);
+            stop();
+            return false;
+        }
     }
 
     private void setupRoutes() {
@@ -84,15 +109,8 @@ public class PlaytimeApi {
 
     private void respondTop(Context ctx, PlayerDataManager.TimeRange range) {
         int limit = getLimit(ctx);
-        Logger.debug("收到排行榜请求，range={}，limit={}", range, limit);
-
-        ctx.future(() -> playerDataManager.getTopPlayTimes(limit, range)
-                .thenAccept(result -> ctx.json(new ApiResponse(true, new TopPlayTimesResponse(result, range))))
-                .exceptionally(e -> {
-                    Logger.error("获取排行榜失败", e);
-                    ctx.status(500).json(new ApiResponse(false, "获取排行榜失败"));
-                    return null;
-                }));
+        respond(ctx, () -> playerDataManager.getTopPlayTimes(limit, range)
+                .thenApplyAsync(result -> new TopPlayTimesResponse(result, range, names), mainThread));
     }
 
     private void getPlayerPlayTime(Context ctx) {
@@ -104,18 +122,36 @@ public class PlaytimeApi {
             return;
         }
 
-        CompletableFuture<Long> dailyFuture = playerDataManager.getDailyPlayTime(uuid);
-        CompletableFuture<Long> weeklyFuture = playerDataManager.getWeeklyPlayTime(uuid);
-        CompletableFuture<Long> monthlyFuture = playerDataManager.getMonthlyPlayTime(uuid);
-        CompletableFuture<Long> yearlyFuture = playerDataManager.getYearlyPlayTime(uuid);
+        respond(ctx, () -> playerDataManager.getStats(uuid).thenApplyAsync(stats ->
+                new PlayerOnlineStatResponse(uuid, names.lookup(uuid), stats.daily(), stats.weekly(), stats.monthly(), stats.yearly()),
+                mainThread));
+    }
 
-        ctx.future(() -> CompletableFuture.allOf(dailyFuture, weeklyFuture, monthlyFuture, yearlyFuture)
-                .thenRun(() -> ctx.json(new ApiResponse(true, new PlayerOnlineStatResponse(
-                        uuid, dailyFuture.join(), weeklyFuture.join(), monthlyFuture.join(), yearlyFuture.join()))))
-                .exceptionally(e -> {
-                    Logger.error("查询玩家 {} 的在线时间失败", uuid, e);
-                    ctx.status(500).json(new ApiResponse(false, "查询在线时间失败"));
-                    return null;
-                }));
+    private void respond(Context ctx, Supplier<CompletableFuture<?>> query) {
+        ctx.future(() -> {
+            if (!requests.tryAcquire()) {
+                busy(ctx);
+                return CompletableFuture.completedFuture(null);
+            }
+            try {
+                return query.get().thenAcceptAsync(result -> ctx.json(new ApiResponse(true, result)))
+                        .exceptionally(error -> {
+                            if (error instanceof RejectedExecutionException || error.getCause() instanceof RejectedExecutionException) {
+                                busy(ctx);
+                            } else {
+                                Logger.error("查询在线时间失败", error);
+                                ctx.status(500).json(new ApiResponse(false, "查询在线时间失败"));
+                            }
+                            return null;
+                        }).whenComplete((value, failure) -> requests.release());
+            } catch (RuntimeException e) {
+                requests.release();
+                throw e;
+            }
+        });
+    }
+
+    private void busy(Context ctx) {
+        ctx.header("Retry-After", "2").status(503).json(new ApiResponse(false, "服务繁忙，请稍后重试"));
     }
 }

@@ -24,6 +24,7 @@ public enum Messages {
     RewardMenuButtonHover("<yellow>点击打开在线奖励菜单", "reward"),
     ReloadPluginSuccessful("%prefix% <green>插件配置重载成功", "command");
 
+    private final String defaultMessage;
     private String message;
     private final String configPath;
 
@@ -32,6 +33,7 @@ public enum Messages {
     }
 
     Messages(String message, String parentSection) {
+        this.defaultMessage = message;
         this.message = message;
         char delimiter = '_';
         StringBuilder sb = new StringBuilder();
@@ -59,6 +61,10 @@ public enum Messages {
 
     public String getRawMessage() {
         return message;
+    }
+
+    public String getDefaultMessage() {
+        return defaultMessage;
     }
 
     public Component getMessage() {

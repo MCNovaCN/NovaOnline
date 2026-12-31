@@ -13,15 +13,12 @@ import top.mcnova.novaOnline.storage.Messages;
 import top.mcnova.novaOnline.storage.file.MainConfigFile;
 import top.mcnova.novaOnline.util.Logger;
 
-import java.sql.Timestamp;
-import java.util.EnumMap;
+import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
 
 /**
  * 定期扫描在线玩家，在玩家刚满足某个奖励的领取条件时发一条可点击的提醒。
@@ -33,7 +30,9 @@ public class RewardReminderService {
 
     private final Main plugin;
     private final PlayerDataManager playerDataManager;
-    private final Map<UUID, Set<String>> remindedRewards = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, LocalDateTime>> remindedRewards = new HashMap<>();
+    private final ArrayDeque<UUID> queue = new ArrayDeque<>();
+    private int active;
 
     private BukkitTask task;
 
@@ -65,6 +64,8 @@ public class RewardReminderService {
             task = null;
         }
         remindedRewards.clear();
+        queue.clear();
+        active = 0;
     }
 
     public void forget(UUID uuid) {
@@ -72,10 +73,19 @@ public class RewardReminderService {
     }
     private void remindOnlinePlayers() {
         List<RewardItem> rewards = plugin.getConfigManager().getRewardsFile().getRewardItemList();
-        if (rewards.isEmpty()) {
+        if (rewards.isEmpty() || active != 0 || !queue.isEmpty()) {
             return;
         }
-        Bukkit.getOnlinePlayers().forEach(player -> remind(player, rewards));
+        Bukkit.getOnlinePlayers().forEach(player -> queue.add(player.getUniqueId()));
+        drain(rewards);
+    }
+
+    private void drain(List<RewardItem> rewards) {
+        // 每位玩家需要两次查询。限制并发，避免一次扫描占满查询队列。
+        while (active < 8 && !queue.isEmpty()) {
+            Player player = Bukkit.getPlayer(queue.removeFirst());
+            if (player != null) remind(player, rewards);
+        }
     }
 
     private void remind(Player player, List<RewardItem> rewards) {
@@ -86,36 +96,35 @@ public class RewardReminderService {
         }
 
         UUID uuid = player.getUniqueId();
-        Map<RewardItem.Type, CompletableFuture<Long>> playTimes = new EnumMap<>(RewardItem.Type.class);
-        for (RewardItem reward : rewards) {
-            playTimes.computeIfAbsent(reward.getType(), type -> playerDataManager.getPlayTime(uuid, type));
-        }
-        CompletableFuture<Map<String, Timestamp>> claims = playerDataManager.getLatestReceiveRewardTimes(uuid, ip);
-
-        CompletableFuture<?>[] pending = Stream.concat(playTimes.values().stream(), Stream.of(claims))
-                .toArray(CompletableFuture[]::new);
-
-        CompletableFuture.allOf(pending)
-                .thenRun(() -> send(player, rewards, playTimes, claims.join()))
-                .exceptionally(e -> {
-                    Logger.error("检查玩家 {} 的可领取奖励失败", player.getName(), e);
-                    return null;
-                });
+        BukkitTask currentTask = task;
+        active++;
+        playerDataManager.rewardStatuses(uuid, ip, rewards).whenCompleteAsync((statuses, error) -> {
+            if (task != currentTask) return;
+            active--;
+            try {
+                if (error != null) {
+                    Logger.error("检查玩家 {} 的可领取奖励失败", uuid, error);
+                } else if (player.isOnline()) {
+                    send(player, statuses);
+                }
+            } finally {
+                drain(rewards);
+            }
+        }, action -> Bukkit.getScheduler().runTask(plugin, action));
     }
 
-    private void send(Player player, List<RewardItem> rewards,
-                      Map<RewardItem.Type, CompletableFuture<Long>> playTimes,
-                      Map<String, Timestamp> claims) {
-        Set<String> reminded = remindedRewards.computeIfAbsent(player.getUniqueId(), uuid -> ConcurrentHashMap.newKeySet());
+    private void send(Player player, Map<RewardItem, RewardStatus> statuses) {
+        var reminded = remindedRewards.computeIfAbsent(player.getUniqueId(), uuid -> new HashMap<>());
+        LocalDateTime now = LocalDateTime.now();
 
         int newlyClaimable = 0;
-        for (RewardItem reward : rewards) {
-            long playTime = playTimes.get(reward.getType()).join();
-            RewardStatus status = reward.resolveStatus(playTime, claims.get(reward.getRewardId()));
-            if (status != RewardStatus.CAN_CLAIM) {
+        for (var entry : statuses.entrySet()) {
+            RewardItem reward = entry.getKey();
+            if (entry.getValue() != RewardStatus.CAN_CLAIM) {
                 reminded.remove(reward.getRewardId());
-            } else if (reminded.add(reward.getRewardId())) {
-                newlyClaimable++;
+            } else {
+                LocalDateTime period = reward.getType().range().startOf(now);
+                if (!period.equals(reminded.put(reward.getRewardId(), period))) newlyClaimable++;
             }
         }
 

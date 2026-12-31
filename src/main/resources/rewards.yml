@@ -8,7 +8,7 @@ rewards:
     slot: 19
 
     # type: 奖励类型，决定冷却周期
-    #   once    - 一次性奖励（领取后永久不可再领）
+    #   once    - 一次性奖励（按累计在线时长判断，领取后永久不可再领）
     #   daily   - 每日奖励
     #   weekly  - 每周奖励
     #   monthly - 每月奖励
@@ -96,6 +96,7 @@ rewards:
     #     close                     - 关闭当前菜单
     #   %player% 会被替换为玩家名称（command / console），消息类动作可用 <player_name> 标签
     #   配置错误的动作会在启动或重载时输出警告并被跳过
+    #   缺少有效的 on-claim 动作、槽位越界或重复时，跳过该奖励
     actions:
       # on-claim: 成功领取时执行
       on-claim:

@@ -1,7 +1,5 @@
 package top.mcnova.novaOnline.api.model;
 
-import org.bukkit.Bukkit;
-
 import java.util.UUID;
 
 public class PlayerOnlineStatResponse {
@@ -12,9 +10,9 @@ public class PlayerOnlineStatResponse {
     private final long monthlyTime;
     private final long yearlyTime;
 
-    public PlayerOnlineStatResponse(UUID uuid, long dailyTime, long weeklyTime, long monthlyTime, long yearlyTime) {
+    public PlayerOnlineStatResponse(UUID uuid, String name, long dailyTime, long weeklyTime, long monthlyTime, long yearlyTime) {
         this.uuid = uuid;
-        this.name = Bukkit.getOfflinePlayer(uuid).getName();
+        this.name = name;
         this.dailyTime = dailyTime;
         this.weeklyTime = weeklyTime;
         this.monthlyTime = monthlyTime;

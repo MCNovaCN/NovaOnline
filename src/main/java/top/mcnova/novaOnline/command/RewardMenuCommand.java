@@ -13,10 +13,11 @@ import top.mcnova.novaOnline.storage.file.MainConfigFile;
 public class RewardMenuCommand {
 
     public RewardMenuCommand(Main plugin) {
+        RewardMenu menu = new RewardMenu(plugin);
         LiteralCommandNode<CommandSourceStack> command = Commands.literal(MainConfigFile.Commands.Open_Online_Reward_Menu.getFirst())
                 .requires(source -> source.getSender() instanceof Player)
                 .executes(ctx -> {
-                    new RewardMenu(plugin).open((Player) ctx.getSource().getSender());
+                    menu.open((Player) ctx.getSource().getSender());
                     return Command.SINGLE_SUCCESS;
                 })
                 .build();

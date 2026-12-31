@@ -9,8 +9,6 @@ import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
 import top.mcnova.novaOnline.util.Logger;
 
-import java.util.concurrent.CompletableFuture;
-
 public class PlayerJoinOrQuit implements Listener {
 
     private final Main plugin;
@@ -21,29 +19,22 @@ public class PlayerJoinOrQuit implements Listener {
         this.playerDataManager = plugin.getPlayerDataManager();
     }
 
-    /**
-     * 先补齐上次异常退出遗留的空 quit_time，再开一条新会话，最后刷新缓存并检查在线时长权限。
-     * 每一步都要确认玩家还在线，否则闪退的玩家会留下一条永不关闭的会话。
-     */
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        playerDataManager.updatePlayerIp(player);
+        login(event.getPlayer());
+    }
 
-        playerDataManager.recordLogout(player.getUniqueId())
-                .thenCompose(ignored -> player.isOnline()
-                        ? playerDataManager.recordLogin(player)
-                        : CompletableFuture.completedFuture(null))
-                .thenCompose(ignored -> player.isOnline()
-                        ? playerDataManager.refreshTotalPlayTimeCache(player)
-                        : CompletableFuture.completedFuture(0L))
-                .thenRun(() -> {
+    public void login(Player player) {
+        plugin.getPlayerNames().remember(player);
+        String name = player.getName();
+        playerDataManager.recordLogin(player)
+                .thenRunAsync(() -> {
                     if (player.isOnline()) {
                         plugin.getPlaytimePermissionService().checkAndGrant(player);
                     }
-                })
+                }, plugin.getServer().getScheduler().getMainThreadExecutor(plugin))
                 .exceptionally(e -> {
-                    Logger.error("记录玩家 {} 的登录状态失败", player.getName(), e);
+                    Logger.error("记录玩家 {} 的登录状态失败", name, e);
                     return null;
                 });
     }
@@ -51,10 +42,11 @@ public class PlayerJoinOrQuit implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        String name = player.getName();
         plugin.getRewardReminderService().forget(player.getUniqueId());
         playerDataManager.recordLogout(player)
                 .exceptionally(e -> {
-                    Logger.error("记录玩家 {} 的退出时间失败", player.getName(), e);
+                    Logger.error("记录玩家 {} 的退出时间失败", name, e);
                     return null;
                 });
     }

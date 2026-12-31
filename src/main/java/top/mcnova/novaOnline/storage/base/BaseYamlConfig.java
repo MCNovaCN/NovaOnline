@@ -1,5 +1,6 @@
 package top.mcnova.novaOnline.storage.base;
 
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -13,22 +14,31 @@ import java.io.IOException;
  */
 public abstract class BaseYamlConfig {
 
-    private final JavaPlugin plugin;
     private final File file;
 
     protected FileConfiguration config;
 
     protected BaseYamlConfig(JavaPlugin plugin, String name) {
-        this.plugin = plugin;
+        this(new File(plugin.getDataFolder(), name + ".yml"));
         String fileName = name + ".yml";
-        this.file = new File(plugin.getDataFolder(), fileName);
         if (!file.exists()) {
             plugin.saveResource(fileName, false);
         }
     }
 
+    protected BaseYamlConfig(File file) {
+        this.file = file;
+    }
+
     public void load() {
-        config = YamlConfiguration.loadConfiguration(file);
+        // loadConfiguration 在语法错误时会返回空配置，随后保存默认值会覆盖原文件。
+        YamlConfiguration loaded = new YamlConfiguration();
+        try {
+            loaded.load(file);
+        } catch (IOException | InvalidConfigurationException e) {
+            throw new IllegalStateException("读取配置文件失败：" + file, e);
+        }
+        config = loaded;
     }
 
     public void save() {
@@ -36,12 +46,6 @@ public abstract class BaseYamlConfig {
             config.save(file);
         } catch (IOException e) {
             Logger.error("保存配置文件 {} 失败", file.getName(), e);
-            return;
         }
-        load();
-    }
-
-    protected JavaPlugin getPlugin() {
-        return plugin;
     }
 }

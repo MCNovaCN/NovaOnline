@@ -9,7 +9,9 @@ import top.mcnova.novaOnline.listener.NewYearCountdown;
 import top.mcnova.novaOnline.listener.PlayerDeath;
 import top.mcnova.novaOnline.listener.PlayerJoinOrQuit;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
+import top.mcnova.novaOnline.manager.PlayerNames;
 import top.mcnova.novaOnline.manager.PlaytimePermissionService;
+import top.mcnova.novaOnline.manager.RewardClaimService;
 import top.mcnova.novaOnline.manager.RewardReminderService;
 import top.mcnova.novaOnline.storage.ConfigManager;
 import top.mcnova.novaOnline.storage.DatabaseManager;
@@ -27,11 +29,14 @@ public final class Main extends JavaPlugin {
     private static final long SHUTDOWN_FLUSH_SECONDS = 5L;
 
     private ConfigManager configManager;
+    private final PlayerNames playerNames = new PlayerNames();
     private DatabaseManager databaseManager;
     private PlayerDataManager playerDataManager;
     private PlaytimePermissionService playtimePermissionService;
     private RewardReminderService rewardReminderService;
+    private RewardClaimService rewardClaimService;
     private PlaytimeApi playtimeApi;
+    private NewYearCountdown countdown;
     private ToastUtil toastUtil;
 
     @Override
@@ -48,31 +53,40 @@ public final class Main extends JavaPlugin {
         }
 
         playerDataManager = new PlayerDataManager(this);
+        rewardClaimService = new RewardClaimService(this);
         playtimePermissionService = new PlaytimePermissionService(this);
         rewardReminderService = new RewardReminderService(this);
         playtimeApi = new PlaytimeApi(this);
 
-        registerListeners(new PlayerJoinOrQuit(this), new PlayerDeath(this), new NewYearCountdown(this));
+        PlayerJoinOrQuit sessions = new PlayerJoinOrQuit(this);
+        countdown = new NewYearCountdown(this);
+        registerListeners(sessions, new PlayerDeath(this), countdown);
         new CommandManager(this);
 
+        Bukkit.getOnlinePlayers().forEach(sessions::login);
+        Bukkit.getScheduler().runTaskTimer(this, playerDataManager::heartbeat, 600L, 600L);
         playtimePermissionService.start();
         rewardReminderService.start();
+        countdown.reload();
         getComponentLogger().info(Messages.PluginEnable.getMessage());
     }
 
     @Override
     public void onDisable() {
+        if (countdown != null) {
+            countdown.stop();
+        }
         if (playtimePermissionService != null) {
             playtimePermissionService.stop();
         }
         if (rewardReminderService != null) {
             rewardReminderService.stop();
         }
-        if (playtimeApi != null) {
-            playtimeApi.stop();
-        }
         if (playerDataManager != null) {
             flushLogouts();
+        }
+        if (playtimeApi != null) {
+            playtimeApi.stop();
         }
         if (databaseManager != null) {
             databaseManager.close();
@@ -84,18 +98,13 @@ public final class Main extends JavaPlugin {
      * 关服时连接池会立刻销毁，所以必须等退出时间写完再关闭数据库，否则这段在线时长会丢失。
      */
     private void flushLogouts() {
-        CompletableFuture<?>[] pending = Bukkit.getOnlinePlayers().stream()
-                .map(playerDataManager::recordLogout)
-                .toArray(CompletableFuture[]::new);
-        if (pending.length == 0) {
-            return;
-        }
         try {
-            CompletableFuture.allOf(pending).get(SHUTDOWN_FLUSH_SECONDS, TimeUnit.SECONDS);
+            CompletableFuture.allOf(playerDataManager.closeAllSessions(), rewardClaimService.stop())
+                    .get(SHUTDOWN_FLUSH_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException | TimeoutException e) {
-            getComponentLogger().warn("关服时未能全部写入玩家退出时间", e);
+            getComponentLogger().warn("关服时未能完成所有退出或奖励记录写入", e);
         }
     }
 
@@ -117,6 +126,10 @@ public final class Main extends JavaPlugin {
         return playerDataManager;
     }
 
+    public PlayerNames getPlayerNames() {
+        return playerNames;
+    }
+
     public PlaytimePermissionService getPlaytimePermissionService() {
         return playtimePermissionService;
     }
@@ -125,8 +138,16 @@ public final class Main extends JavaPlugin {
         return rewardReminderService;
     }
 
+    public RewardClaimService getRewardClaimService() {
+        return rewardClaimService;
+    }
+
     public PlaytimeApi getPlaytimeApi() {
         return playtimeApi;
+    }
+
+    public NewYearCountdown getCountdown() {
+        return countdown;
     }
 
     public ToastUtil getToastUtil() {

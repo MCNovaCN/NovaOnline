@@ -43,7 +43,13 @@ public class PlaytimePermissionsFile extends BaseYamlConfig {
             }
 
             String timeText = ruleSection.getString("need-online-time", "0");
-            long needOnlineTime = Durations.parseSeconds(timeText);
+            long needOnlineTime;
+            try {
+                needOnlineTime = Durations.parseSeconds(timeText);
+            } catch (IllegalArgumentException e) {
+                Logger.warn("在线时长权限规则 {} 的 need-online-time 无效: {}", ruleId, timeText);
+                continue;
+            }
             List<String> permissions = ruleSection.getStringList("permissions").stream()
                     .filter(permission -> permission != null && !permission.isBlank())
                     .map(String::trim)

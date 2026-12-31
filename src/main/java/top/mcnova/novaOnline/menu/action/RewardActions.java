@@ -49,7 +49,21 @@ public final class RewardActions {
                 steps.add(step);
             }
         }
-        return player -> steps.forEach(step -> step.accept(player));
+        if (steps.isEmpty()) {
+            return null;
+        }
+        return player -> {
+            RuntimeException failure = null;
+            for (Consumer<Player> step : steps) {
+                try {
+                    step.accept(player);
+                } catch (RuntimeException e) {
+                    if (failure == null) failure = new IllegalStateException("奖励动作执行失败：" + context);
+                    failure.addSuppressed(e);
+                }
+            }
+            if (failure != null) throw failure;
+        };
     }
     private Consumer<Player> parse(String context, String line) {
         if (line.equalsIgnoreCase("close")) {
@@ -67,9 +81,12 @@ public final class RewardActions {
 
         return switch (type) {
             case "give" -> give(context, line, argument);
-            case "command" -> player -> player.performCommand(withPlayerName(argument, player));
-            case "console" -> player -> plugin.getServer()
-                    .dispatchCommand(plugin.getServer().getConsoleSender(), withPlayerName(argument, player));
+            case "command", "console" -> player -> {
+                String command = withPlayerName(argument, player);
+                boolean accepted = type.equals("command") ? player.performCommand(command)
+                        : plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command);
+                if (!accepted) throw new IllegalStateException("服务器未接受奖励指令");
+            };
             case "message" -> player -> player.sendMessage(render(argument, player));
             case "broadcast" -> player -> plugin.getServer().broadcast(render(argument, player)
                     .append(Component.space())
