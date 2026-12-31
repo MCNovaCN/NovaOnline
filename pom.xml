@@ -6,7 +6,7 @@
 
     <groupId>top.mcnova</groupId>
     <artifactId>NovaOnline</artifactId>
-    <version>1.7.0</version>
+    <version>1.7.1</version>
     <packaging>jar</packaging>
 
     <name>NovaOnline</name>
@@ -44,6 +44,7 @@
                     </dependency>
                 </dependencies>
                 <configuration>
+                    <createDependencyReducedPom>false</createDependencyReducedPom>
                     <relocations>
                         <relocation>
                             <pattern>dev.triumphteam.gui</pattern>
@@ -109,6 +110,10 @@
 
     <repositories>
         <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2/</url>
+        </repository>
+        <repository>
             <!--采用我的私人依赖库，简单方便，但可能因为变故而无法使用-->
             <id>carm-repo</id>
             <name>Carm's Repo</name>
@@ -129,6 +134,18 @@
     </repositories>
 
     <dependencies>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.3.232</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.0</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>

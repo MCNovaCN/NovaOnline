@@ -35,7 +35,10 @@ public class PlayerDeath implements Listener {
         if (!playerDataManager.isTotalPlayTimeCached(uuid)) {
             // 缓存是异步加载的，缺失时保持原有掉落规则，顺便补一次缓存
             Logger.debug("玩家 {} 的总在线时间尚未缓存，本次死亡不改变掉落规则", player.getName());
-            playerDataManager.refreshTotalPlayTimeCache(player);
+            playerDataManager.refreshTotalPlayTimeCache(player).exceptionally(error -> {
+                Logger.error("刷新玩家 {} 的在线时间失败", uuid, error);
+                return 0L;
+            });
             return;
         }
 

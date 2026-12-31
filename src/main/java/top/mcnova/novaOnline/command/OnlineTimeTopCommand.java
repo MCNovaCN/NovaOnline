@@ -12,6 +12,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import top.mcnova.novaOnline.Main;
 import top.mcnova.novaOnline.manager.PlayerDataManager;
+import top.mcnova.novaOnline.manager.PlayerNames;
 import top.mcnova.novaOnline.manager.PlayerDataManager.TimeRange;
 import top.mcnova.novaOnline.storage.file.MainConfigFile;
 import top.mcnova.novaOnline.util.Durations;
@@ -22,6 +23,7 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 import static top.mcnova.novaOnline.util.Components.mm;
 
@@ -30,13 +32,17 @@ public class OnlineTimeTopCommand {
     private static final int DEFAULT_LIMIT = 10;
 
     private final PlayerDataManager playerDataManager;
+    private final Executor mainThread;
+    private final PlayerNames names;
 
     public OnlineTimeTopCommand(Main plugin) {
         this.playerDataManager = plugin.getPlayerDataManager();
+        this.mainThread = Bukkit.getScheduler().getMainThreadExecutor(plugin);
+        this.names = plugin.getPlayerNames();
 
         LiteralCommandNode<CommandSourceStack> command = Commands.literal(MainConfigFile.Commands.Show_Online_Time_Top.getFirst())
                 .executes(ctx -> show(ctx, DEFAULT_LIMIT, TimeRange.TOTAL))
-                .then(Commands.argument("limit", IntegerArgumentType.integer(1))
+                .then(Commands.argument("limit", IntegerArgumentType.integer(1, 100))
                         .executes(ctx -> show(ctx, limitOf(ctx), TimeRange.TOTAL))
                         .then(dailyNode())
                         .then(rangeNode("weekly", TimeRange.WEEKLY))
@@ -92,7 +98,7 @@ public class OnlineTimeTopCommand {
     }
 
     private int send(CommandSender sender, CompletableFuture<Map<UUID, Long>> ranking, String title) {
-        ranking.thenAccept(entries -> {
+        ranking.thenAcceptAsync(entries -> {
             if (entries.isEmpty()) {
                 sender.sendMessage(mm("<red>暂无数据"));
                 return;
@@ -100,16 +106,16 @@ public class OnlineTimeTopCommand {
             sender.sendMessage(mm("<yellow>===== 在线时间排行榜 <gold>(" + title + ") <yellow>====="));
             int rank = 1;
             for (Map.Entry<UUID, Long> entry : entries.entrySet()) {
-                String name = Bukkit.getOfflinePlayer(entry.getKey()).getName();
+                String name = names.lookup(entry.getKey());
                 sender.sendMessage(mm("<gold>#%d <green>%s <gray>- <aqua>%s"
                         .formatted(rank++, name == null ? entry.getKey().toString() : name,
                                 Durations.format(entry.getValue()))));
             }
-        }).exceptionally(e -> {
+        }, mainThread).exceptionallyAsync(e -> {
             Logger.error("获取在线时间排行榜失败", e);
             sender.sendMessage(mm("<red>获取排行榜数据失败"));
             return null;
-        });
+        }, mainThread);
         return Command.SINGLE_SUCCESS;
     }
 }

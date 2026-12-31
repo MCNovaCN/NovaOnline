@@ -14,22 +14,26 @@ import top.mcnova.novaOnline.storage.file.PlaytimePermissionsFile;
 import top.mcnova.novaOnline.storage.file.PlaytimePermissionsFile.PlaytimePermissionRule;
 import top.mcnova.novaOnline.util.Logger;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 
 public class PlaytimePermissionService {
     private final Main plugin;
     private final PlayerDataManager playerDataManager;
-    private final Set<UUID> checkingPlayers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> checkingPlayers = new HashSet<>();
 
-    private LuckPerms luckPerms;
+    private final Executor mainThread;
+    private LuckPermsBridge bridge;
     private BukkitTask checkTask;
 
     public PlaytimePermissionService(Main plugin) {
         this.plugin = plugin;
+        this.mainThread = Bukkit.getScheduler().getMainThreadExecutor(plugin);
         this.playerDataManager = plugin.getPlayerDataManager();
     }
 
@@ -48,7 +52,10 @@ public class PlaytimePermissionService {
             Logger.warn("在线时长权限功能已开启，但没有有效规则");
             return;
         }
-        if (!loadLuckPerms()) {
+        if (Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
+            bridge = LuckPermsBridge.connect(mainThread);
+        }
+        if (bridge == null) {
             Logger.warn("在线时长权限功能需要 LuckPerms，但当前服务器未检测到 LuckPerms");
             return;
         }
@@ -65,6 +72,7 @@ public class PlaytimePermissionService {
             checkTask = null;
         }
         checkingPlayers.clear();
+        bridge = null;
     }
 
     public void checkOnlinePlayers() {
@@ -74,7 +82,7 @@ public class PlaytimePermissionService {
     public void checkAndGrant(Player player) {
         PlaytimePermissionsFile config = getConfig();
         List<PlaytimePermissionRule> rules = config.getRules();
-        if (!config.isEnabled() || luckPerms == null || rules.isEmpty()) {
+        if (!config.isEnabled() || bridge == null || rules.isEmpty()) {
             return;
         }
 
@@ -88,18 +96,25 @@ public class PlaytimePermissionService {
                 ? CompletableFuture.completedFuture(playerDataManager.getCachedTotalPlayTime(uuid))
                 : playerDataManager.refreshTotalPlayTimeCache(player);
 
-        playtimeFuture
-                .thenCompose(totalPlaytime -> grantEligiblePermissions(uuid, playerName, totalPlaytime, rules, config.isNotifyPlayer()))
-                .whenComplete((ignored, throwable) -> {
-                    checkingPlayers.remove(uuid);
-                    if (throwable != null) {
-                        Logger.error("检查玩家 {} 的在线时长权限失败", playerName, throwable);
-                    }
-                });
+        BukkitTask currentTask = checkTask;
+        boolean notify = config.isNotifyPlayer();
+        playtimeFuture.thenComposeAsync(seconds -> {
+            if (checkTask != currentTask || !player.isOnline()) {
+                return CompletableFuture.completedFuture(null);
+            }
+            return grantEligiblePermissions(player, seconds, rules, notify, currentTask);
+        }, mainThread).whenCompleteAsync((ignored, throwable) -> {
+            if (currentTask == checkTask) {
+                checkingPlayers.remove(uuid);
+            }
+            if (throwable != null) {
+                Logger.error("检查玩家 {} 的在线时长权限失败", playerName, throwable);
+            }
+        }, mainThread);
     }
 
-    private CompletableFuture<Void> grantEligiblePermissions(UUID uuid, String playerName, long totalPlaytime,
-                                                             List<PlaytimePermissionRule> rules, boolean notifyPlayer) {
+    private CompletableFuture<Void> grantEligiblePermissions(Player player, long totalPlaytime,
+            List<PlaytimePermissionRule> rules, boolean notifyPlayer, BukkitTask currentTask) {
         List<String> permissions = rules.stream()
                 .filter(rule -> totalPlaytime >= rule.needOnlineTime())
                 .flatMap(rule -> rule.permissions().stream())
@@ -110,44 +125,50 @@ public class PlaytimePermissionService {
             return CompletableFuture.completedFuture(null);
         }
 
-        return luckPerms.getUserManager().loadUser(uuid).thenCompose(user -> grantPermissions(user, playerName, permissions, notifyPlayer));
+        return bridge.grant(player, permissions, notifyPlayer, () -> checkTask == currentTask);
     }
 
-    private CompletableFuture<Void> grantPermissions(User user, String playerName, List<String> permissions, boolean notifyPlayer) {
-        boolean changed = false;
-        for (String permission : permissions) {
-            if (user.getCachedData().getPermissionData().checkPermission(permission).asBoolean()) {
-                continue;
-            }
-            Node node = Node.builder(permission).value(true).build();
-            if (user.data().add(node).wasSuccessful()) {
-                changed = true;
-                Logger.info("<green>已给予玩家 <gold>{}<green> 在线时长权限：<gold>{}", playerName, permission);
-                if (notifyPlayer) {
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        Player player = Bukkit.getPlayer(user.getUniqueId());
-                        if (player != null && player.isOnline()) {
-                            Messages.PlaytimePermissionGranted.send(player, Placeholder.unparsed("permission", permission));
-                        }
-                    });
+    // JVM 可能在校验方法时就解析 Node 等类型。只有检测到插件后才加载这个类。
+    private record LuckPermsBridge(LuckPerms luckPerms, Executor mainThread) {
+        static LuckPermsBridge connect(Executor mainThread) {
+            RegisteredServiceProvider<LuckPerms> provider = Bukkit.getServicesManager().getRegistration(LuckPerms.class);
+            return provider == null ? null : new LuckPermsBridge(provider.getProvider(), mainThread);
+        }
+
+        CompletableFuture<Void> grant(Player player, List<String> permissions, boolean notifyPlayer,
+                                      java.util.function.BooleanSupplier current) {
+            return luckPerms.getUserManager().loadUser(player.getUniqueId()).thenComposeAsync(user -> {
+                if (!current.getAsBoolean() || !player.isOnline()) {
+                    return CompletableFuture.completedFuture(null);
+                }
+                return grantPermissions(user, player, permissions, notifyPlayer);
+            }, mainThread);
+        }
+
+        private CompletableFuture<Void> grantPermissions(User user, Player player, List<String> permissions, boolean notifyPlayer) {
+            List<String> added = new ArrayList<>();
+            for (String permission : permissions) {
+                if (user.getCachedData().getPermissionData().checkPermission(permission).asBoolean()) {
+                    continue;
+                }
+                Node node = Node.builder(permission).value(true).build();
+                if (user.data().add(node).wasSuccessful()) {
+                    added.add(permission);
                 }
             }
-        }
 
-        if (!changed) {
-            return CompletableFuture.completedFuture(null);
+            if (added.isEmpty()) {
+                return CompletableFuture.completedFuture(null);
+            }
+            return luckPerms.getUserManager().saveUser(user).thenRunAsync(() -> {
+                for (String permission : added) {
+                    Logger.info("<green>已给予玩家 <gold>{}<green> 在线时长权限：<gold>{}", player.getName(), permission);
+                    if (notifyPlayer && player.isOnline()) {
+                        Messages.PlaytimePermissionGranted.send(player, Placeholder.unparsed("permission", permission));
+                    }
+                }
+            }, mainThread);
         }
-        return luckPerms.getUserManager().saveUser(user);
-    }
-
-    private boolean loadLuckPerms() {
-        RegisteredServiceProvider<LuckPerms> provider = Bukkit.getServicesManager().getRegistration(LuckPerms.class);
-        if (provider == null) {
-            luckPerms = null;
-            return false;
-        }
-        luckPerms = provider.getProvider();
-        return true;
     }
 
     private PlaytimePermissionsFile getConfig() {

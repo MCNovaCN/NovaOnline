@@ -8,7 +8,6 @@ import top.mcnova.novaOnline.storage.file.MainConfigFile;
 import top.mcnova.novaOnline.storage.file.MessagesFile;
 import top.mcnova.novaOnline.storage.file.PlaytimePermissionsFile;
 import top.mcnova.novaOnline.storage.file.RewardsFile;
-import top.mcnova.novaOnline.util.Logger;
 
 public class ConfigManager {
 
@@ -39,7 +38,7 @@ public class ConfigManager {
         try {
             mainConfig.reload();
         } catch (Exception e) {
-            Logger.error("重载 config.yml 失败", e);
+            throw new IllegalStateException("重载 config.yml 失败", e);
         }
         loadFiles();
     }

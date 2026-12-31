@@ -18,30 +18,28 @@ public final class Durations {
     /**
      * 解析配置中的时长文本，支持 {@code 10s} / {@code 5m} / {@code 2h} / {@code 1d} 与纯数字（秒）。
      *
-     * @return 对应的秒数，无法解析时返回 0
+     * @throws IllegalArgumentException 格式错误或超出可表示的秒数
      */
     public static long parseSeconds(String text) {
-        if (text == null || text.isBlank()) {
-            return 0L;
-        }
-        Matcher matcher = DURATION.matcher(text.trim());
+        Matcher matcher = DURATION.matcher(text == null ? "" : text.trim());
         if (!matcher.matches()) {
-            Logger.warn("无法解析时长 {}，已按 0 秒处理", text);
-            return 0L;
+            throw new IllegalArgumentException("无效时长：" + text);
         }
 
         long amount = Long.parseLong(matcher.group(1));
         String unit = matcher.group(2).toLowerCase(Locale.ROOT);
-        return switch (unit) {
-            case "", "s" -> amount;
-            case "m" -> amount * 60L;
-            case "h" -> amount * 3600L;
-            case "d" -> amount * 86400L;
-            default -> {
-                Logger.warn("无法识别的时长单位 {}，已按秒处理", unit);
-                yield amount;
-            }
+        long multiplier = switch (unit) {
+            case "", "s" -> 1L;
+            case "m" -> 60L;
+            case "h" -> 3600L;
+            case "d" -> 86400L;
+            default -> throw new IllegalArgumentException("无效时长单位：" + unit);
         };
+        try {
+            return Math.multiplyExact(amount, multiplier);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("时长过大：" + text, e);
+        }
     }
 
     /**

@@ -20,6 +20,7 @@ import top.mcnova.novaOnline.util.Logger;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -32,7 +33,8 @@ import java.util.function.Consumer;
 
 public class RewardsFile extends BaseYamlConfig {
 
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final RewardActions rewardActions;
     private final List<RewardItem> rewardItemList = new ArrayList<>();
@@ -57,40 +59,58 @@ public class RewardsFile extends BaseYamlConfig {
             return;
         }
 
+        int slots = Math.clamp(MainConfigFile.Menu.Menu_Rows.getOrDefault(), 1, 6) * 9;
+        Set<Integer> usedSlots = new HashSet<>();
         for (String rewardId : rewards.getKeys(false)) {
             ConfigurationSection section = rewards.getConfigurationSection(rewardId);
             if (section == null) {
                 Logger.warn("奖励 {} 的配置不是一个节点，已跳过", rewardId);
                 continue;
             }
-            rewardItemList.add(readReward(rewardId, section));
+            try {
+                RewardItem item = readReward(rewardId, section);
+                if (item.getSlot() < 0 || item.getSlot() >= slots || !usedSlots.add(item.getSlot())) {
+                    Logger.warn("奖励 {} 的槽位 {} 越界或重复，已跳过", rewardId, item.getSlot());
+                    continue;
+                }
+                rewardItemList.add(item);
+            } catch (IllegalArgumentException e) {
+                Logger.warn("奖励 {} 的配置无效，已跳过：{}", rewardId, e.getMessage());
+            }
         }
         Logger.debug("已加载 {} 个奖励", rewardItemList.size());
     }
 
     private RewardItem readReward(String rewardId, ConfigurationSection section) {
+        LocalDateTime start = readDate(section.getString("start-date"), "start-date");
+        LocalDateTime end = readDate(section.getString("end-date"), "end-date");
+        if (start != null && end != null && start.isAfter(end)) {
+            throw new IllegalArgumentException("开始时间晚于结束时间");
+        }
+        Map<RewardStatus, Consumer<Player>> actions = readActions(rewardId, section.getConfigurationSection("actions"));
+        if (!actions.containsKey(RewardStatus.CAN_CLAIM)) {
+            throw new IllegalArgumentException("缺少有效的 actions.on-claim 动作");
+        }
         return new RewardItem(
                 rewardId,
                 section.getInt("slot"),
-                RewardItem.Type.fromString(section.getString("type")),
-                readDate(rewardId, section.getString("start-date"), "start-date"),
-                readDate(rewardId, section.getString("end-date"), "end-date"),
+                RewardItem.Type.fromString(section.getString("type", "once")),
+                start, end,
                 Durations.parseSeconds(section.getString("need-online-time", "0")),
                 readIcon(section.getConfigurationSection("icon")),
                 readStatusTexts(section.getConfigurationSection("status-text")),
-                readActions(rewardId, section.getConfigurationSection("actions"))
+                actions
         );
     }
 
-    private static LocalDateTime readDate(String rewardId, String text, String key) {
+    private static LocalDateTime readDate(String text, String key) {
         if (text == null || text.isBlank()) {
             return null;
         }
         try {
             return LocalDateTime.parse(text.trim(), DATE_FORMAT);
         } catch (DateTimeParseException e) {
-            Logger.error("奖励 {} 的 {} 格式错误：{}，应为 yyyy-MM-dd HH:mm:ss", rewardId, key, text);
-            return null;
+            throw new IllegalArgumentException(key + " 格式错误：" + text + "，应为 yyyy-MM-dd HH:mm:ss", e);
         }
     }
 
@@ -120,7 +140,10 @@ public class RewardsFile extends BaseYamlConfig {
                 Logger.warn("奖励 {} 配置了未知的动作 {}，已忽略", rewardId, key);
                 continue;
             }
-            actions.put(status, rewardActions.compile(rewardId + "." + key, section.getStringList(key)));
+            Consumer<Player> action = rewardActions.compile(rewardId + "." + key, section.getStringList(key));
+            if (action != null) {
+                actions.put(status, action);
+            }
         }
         return actions;
     }

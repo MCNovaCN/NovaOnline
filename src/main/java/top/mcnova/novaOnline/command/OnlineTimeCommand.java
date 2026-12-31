@@ -17,16 +17,18 @@ import top.mcnova.novaOnline.util.Durations;
 import top.mcnova.novaOnline.util.Logger;
 
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 import static top.mcnova.novaOnline.util.Components.mm;
 
 public class OnlineTimeCommand {
 
     private final PlayerDataManager playerDataManager;
+    private final Executor mainThread;
 
     public OnlineTimeCommand(Main plugin) {
         this.playerDataManager = plugin.getPlayerDataManager();
+        this.mainThread = Bukkit.getScheduler().getMainThreadExecutor(plugin);
 
         LiteralCommandNode<CommandSourceStack> command = Commands.literal(MainConfigFile.Commands.Show_Online_Time.getFirst())
                 .executes(ctx -> {
@@ -65,27 +67,21 @@ public class OnlineTimeCommand {
 
     private void show(CommandSender sender, OfflinePlayer target, boolean self) {
         UUID uuid = target.getUniqueId();
-        CompletableFuture<Long> daily = playerDataManager.getDailyPlayTime(uuid);
-        CompletableFuture<Long> weekly = playerDataManager.getWeeklyPlayTime(uuid);
-        CompletableFuture<Long> monthly = playerDataManager.getMonthlyPlayTime(uuid);
-        CompletableFuture<Long> yearly = playerDataManager.getYearlyPlayTime(uuid);
-        CompletableFuture<Long> total = playerDataManager.getTotalPlayTime(uuid);
-
-        CompletableFuture.allOf(daily, weekly, monthly, yearly, total)
-                .thenRun(() -> {
+        playerDataManager.getStats(uuid)
+                .thenAcceptAsync(stats -> {
                     sender.sendMessage(mm(self
                             ? "<yellow>===== 你的在线时间统计 ====="
                             : "<yellow>===== " + target.getName() + " 的在线时间统计 ====="));
-                    sender.sendMessage(mm("<gold>今日：" + Durations.format(daily.join())));
-                    sender.sendMessage(mm("<green>本周：" + Durations.format(weekly.join())));
-                    sender.sendMessage(mm("<aqua>本月：" + Durations.format(monthly.join())));
-                    sender.sendMessage(mm("<red>本年：" + Durations.format(yearly.join())));
-                    sender.sendMessage(mm("<yellow>总时长：" + Durations.format(total.join())));
-                })
-                .exceptionally(e -> {
+                    sender.sendMessage(mm("<gold>今日：" + Durations.format(stats.daily())));
+                    sender.sendMessage(mm("<green>本周：" + Durations.format(stats.weekly())));
+                    sender.sendMessage(mm("<aqua>本月：" + Durations.format(stats.monthly())));
+                    sender.sendMessage(mm("<red>本年：" + Durations.format(stats.yearly())));
+                    sender.sendMessage(mm("<yellow>总时长：" + Durations.format(stats.total())));
+                }, mainThread)
+                .exceptionallyAsync(e -> {
                     Logger.error("查询玩家 {} 的在线时间失败", target.getName(), e);
                     sender.sendMessage(mm("<red>查询在线时间失败"));
                     return null;
-                });
+                }, mainThread);
     }
 }

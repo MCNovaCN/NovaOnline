@@ -5,6 +5,8 @@ import top.mcnova.novaOnline.storage.Messages;
 import top.mcnova.novaOnline.storage.base.BaseYamlConfig;
 import top.mcnova.novaOnline.util.Logger;
 
+import java.io.File;
+
 public class MessagesFile extends BaseYamlConfig {
 
     private static final String DEFAULT_PREFIX = "<gray>[<gold>Nova<aqua>Online<gray>]";
@@ -13,16 +15,24 @@ public class MessagesFile extends BaseYamlConfig {
         super(plugin, "messages");
     }
 
+    MessagesFile(File file) {
+        super(file);
+    }
+
     @Override
     public void load() {
         super.load();
 
+        boolean changed = !config.contains("prefix");
         config.addDefault("prefix", DEFAULT_PREFIX);
         for (Messages message : Messages.values()) {
-            config.addDefault(message.getPath(), message.getRawMessage());
+            changed |= !config.contains(message.getPath());
+            config.addDefault(message.getPath(), message.getDefaultMessage());
         }
         config.options().copyDefaults(true);
-        save();
+        if (changed) {
+            save();
+        }
 
         String prefix = config.getString("prefix", DEFAULT_PREFIX);
         for (Messages message : Messages.values()) {
